@@ -9,6 +9,21 @@ export struct ExploreItem {
     kind: string,
 }
 
+export struct ExploreTarget {
+    mc: string,
+    loader: string,
+    label: string,
+}
+
+export struct ExploreDetail {
+    id: string,
+    title: string,
+    author: string,
+    description: string,
+    body: string,
+    kind: string,
+}
+
 component ExpBtn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;

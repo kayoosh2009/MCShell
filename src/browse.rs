@@ -251,6 +251,39 @@ fn search(q: &HashMap<String, String>) -> Result<Value> {
     Ok(body)
 }
 
+pub fn list_targets_info() -> Vec<(String, String, String)> {
+    versions::installed_versions()
+        .into_iter()
+        .map(|id| {
+            if let Some(rest) = id.strip_prefix("fabric-loader-") {
+                if let Some((_, mc)) = rest.split_once('-') {
+                    return (mc.to_string(), "fabric".to_string(), format!("{mc} (fabric)"));
+                }
+            }
+            (id.clone(), String::new(), format!("{id} (vanilla)"))
+        })
+        .collect()
+}
+
+pub fn search_api(query: &str, kind: &str) -> Result<Value> {
+    let mut map = HashMap::new();
+    map.insert("q".to_string(), query.to_string());
+    map.insert("kind".to_string(), kind.to_string());
+    search(&map)
+}
+
+pub fn fetch_project_info(id: &str) -> Result<Value> {
+    fetch_project(id)
+}
+
+pub fn install_for_target(id: &str, kind: &str, mc: &str, loader: &str) -> Result<Vec<String>> {
+    let ctx = Context {
+        mc_version: safe(mc),
+        loader: if loader.is_empty() { None } else { safe(loader) },
+    };
+    install_root(id, kind, &ctx)
+}
+
 fn list_targets() -> Vec<Value> {
     versions::installed_versions()
         .into_iter()
