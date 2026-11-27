@@ -16,9 +16,18 @@ pub fn fetch_image_bytes(url: &str) -> Result<Vec<u8>> {
     if url.is_empty() {
         bail!("empty url");
     }
+    let cache = IMG_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(hit) = cache.lock().unwrap().get(url).cloned() {
+        return Ok(hit);
+    }
     let resp = ureq::get(url).set("User-Agent", USER_AGENT).call()?;
     let mut bytes = Vec::new();
     resp.into_reader().take(2 * 1024 * 1024).read_to_end(&mut bytes)?;
+    let mut map = cache.lock().unwrap();
+    if map.len() > 200 {
+        map.clear();
+    }
+    map.insert(url.to_string(), bytes.clone());
     Ok(bytes)
 }
 
@@ -104,7 +113,7 @@ fn search(q: &HashMap<String, String>) -> Result<Value> {
         .set("User-Agent", USER_AGENT)
         .query("query", query)
         .query("facets", &facets)
-        .query("limit", "20")
+        .query("limit", "13")
         .query("offset", &offset)
         .call()?
         .into_json()?;
@@ -125,10 +134,11 @@ pub fn list_targets_info() -> Vec<(String, String, String)> {
         .collect()
 }
 
-pub fn search_api(query: &str, kind: &str) -> Result<Value> {
+pub fn search_api(query: &str, kind: &str, offset: u32) -> Result<Value> {
     let mut map = HashMap::new();
     map.insert("q".to_string(), query.to_string());
     map.insert("kind".to_string(), kind.to_string());
+    map.insert("offset".to_string(), offset.to_string());
     search(&map)
 }
 
