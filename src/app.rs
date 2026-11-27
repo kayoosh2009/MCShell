@@ -351,9 +351,4 @@ impl App {
             };
         }
     }
-
-    pub fn cancel_browse(&mut self) {
-        self.browse_launch = None;
-        self.status = "cancelled".to_string();
-    }
 }
