@@ -368,52 +368,66 @@ pub fn run() -> Result<()> {
             }
         }
         std::thread::spawn(move || {
-            let res = crate::browse::search_api(&query, kind_str, offset);
+            let res = crate::browse::search_api(&query, kind_str, offset).map(|val| {
+                val["hits"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .map(|h| {
+                                let dl = h["downloads"].as_u64().unwrap_or(0);
+                                let dl_str = if dl >= 1_000_000 {
+                                    format!("{:.1}M", dl as f64 / 1_000_000.0)
+                                } else if dl >= 1_000 {
+                                    format!("{:.1}K", dl as f64 / 1_000.0)
+                                } else {
+                                    dl.to_string()
+                                };
+                                let icon_rgba = h["icon_url"]
+                                    .as_str()
+                                    .and_then(|u| crate::browse::fetch_image_bytes(u).ok())
+                                    .and_then(|b| image::load_from_memory(&b).ok())
+                                    .map(|im| {
+                                        let rgba = im.thumbnail(64, 64).to_rgba8();
+                                        (rgba.width(), rgba.height(), rgba.into_raw())
+                                    });
+                                (
+                                    h["project_id"].as_str().unwrap_or("").to_string(),
+                                    h["title"].as_str().unwrap_or("").to_string(),
+                                    h["description"].as_str().unwrap_or("").to_string(),
+                                    h["author"].as_str().unwrap_or("").to_string(),
+                                    dl_str,
+                                    icon_rgba,
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+            });
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };
                 w.set_explore_loading(false);
                 match res {
-                    Ok(val) => {
-                        let new_items: Vec<ExploreItem> = val["hits"]
-                            .as_array()
-                            .map(|arr| {
-                                arr.iter()
-                                    .map(|h| {
-                                        let dl = h["downloads"].as_u64().unwrap_or(0);
-                                        let dl_str = if dl >= 1_000_000 {
-                                            format!("{:.1}M", dl as f64 / 1_000_000.0)
-                                        } else if dl >= 1_000 {
-                                            format!("{:.1}K", dl as f64 / 1_000.0)
-                                        } else {
-                                            dl.to_string()
-                                        };
-                                        let icon = h["icon_url"]
-                                            .as_str()
-                                            .and_then(|u| crate::browse::fetch_image_bytes(u).ok())
-                                            .and_then(|b| image::load_from_memory(&b).ok())
-                                            .map(|im| {
-                                                let rgba = im.thumbnail(64, 64).to_rgba8();
-                                                let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                                                    rgba.as_raw(),
-                                                    rgba.width(),
-                                                    rgba.height(),
-                                                );
-                                                slint::Image::from_rgba8(buf)
-                                            })
-                                            .unwrap_or_default();
-                                        ExploreItem {
-                                            id: SharedString::from(h["project_id"].as_str().unwrap_or("")),
-                                            title: SharedString::from(h["title"].as_str().unwrap_or("")),
-                                            description: SharedString::from(h["description"].as_str().unwrap_or("")),
-                                            author: SharedString::from(h["author"].as_str().unwrap_or("")),
-                                            downloads: SharedString::from(dl_str),
-                                            kind: SharedString::from(kind_str),
-                                            icon,
-                                        }
+                    Ok(rows) => {
+                        let new_items: Vec<ExploreItem> = rows
+                            .into_iter()
+                            .map(|(id, title, description, author, downloads, icon_rgba)| {
+                                let icon = icon_rgba
+                                    .map(|(iw, ih, raw)| {
+                                        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&raw, iw, ih);
+                                        slint::Image::from_rgba8(buf)
                                     })
-                                    .collect()
+                                    .unwrap_or_default();
+                                ExploreItem {
+                                    id: SharedString::from(id),
+                                    title: SharedString::from(title),
+                                    description: SharedString::from(description),
+                                    author: SharedString::from(author),
+                                    downloads: SharedString::from(downloads),
+                                    kind: SharedString::from(kind_str),
+                                    icon,
+                                }
                             })
-                            .unwrap_or_default();
+                            .collect();
                         w.set_explore_has_more(new_items.len() >= 13);
                         if append {
                             use slint::Model;

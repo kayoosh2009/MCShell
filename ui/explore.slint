@@ -205,7 +205,7 @@ export component ExploreTab inherits Rectangle {
                     width: 28px;
                     height: 28px;
                     colorize: #ffffff;
-                    rotation-angle: mod(animation-tick() / 1s, 1) * 360deg;
+                    transform-rotation: mod(animation-tick() / 1s, 1) * 360deg;
                 }
             }
         }
@@ -213,7 +213,7 @@ export component ExploreTab inherits Rectangle {
         if items.length > 0 : ScrollView {
             vertical-stretch: 1;
             scrolled => {
-                if (!root.loading && root.has-more && -self.viewport-y + self.visible-height >= self.viewport-height - 40px) {
+                if (!root.loading && root.has-more && -self.content-y + self.visible-height >= self.content-height - 40px) {
                     root.load-more-explore(search-input.text, kind-filter, items.length);
                 }
             }
@@ -334,7 +334,7 @@ export component ExploreTab inherits Rectangle {
                         height: 22px;
                         y: (parent.height - self.height) / 2;
                         colorize: #ffffff;
-                        rotation-angle: mod(animation-tick() / 1s, 1) * 360deg;
+                        transform-rotation: mod(animation-tick() / 1s, 1) * 360deg;
                     }
                 }
             }
