@@ -391,6 +391,20 @@ pub fn run() -> Result<()> {
                                             } else {
                                                 dl.to_string()
                                             };
+                                            let icon = h["icon_url"]
+                                                .as_str()
+                                                .and_then(|u| crate::browse::fetch_image_bytes(u).ok())
+                                                .and_then(|b| image::load_from_memory(&b).ok())
+                                                .map(|im| {
+                                                    let rgba = im.thumbnail(64, 64).to_rgba8();
+                                                    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                                                        rgba.as_raw(),
+                                                        rgba.width(),
+                                                        rgba.height(),
+                                                    );
+                                                    slint::Image::from_rgba8(buf)
+                                                })
+                                                .unwrap_or_default();
                                             ExploreItem {
                                                 id: SharedString::from(h["project_id"].as_str().unwrap_or("")),
                                                 title: SharedString::from(h["title"].as_str().unwrap_or("")),
@@ -398,6 +412,7 @@ pub fn run() -> Result<()> {
                                                 author: SharedString::from(h["author"].as_str().unwrap_or("")),
                                                 downloads: SharedString::from(dl_str),
                                                 kind: SharedString::from(kind_str),
+                                                icon,
                                             }
                                         })
                                         .collect()
@@ -428,13 +443,35 @@ pub fn run() -> Result<()> {
                     let Some(w) = weak_cb.upgrade() else { return };
                     match res {
                         Ok(val) => {
+                            let gallery: Vec<slint::Image> = val["gallery"]
+                                .as_array()
+                                .map(|arr| {
+                                    arr.iter()
+                                        .take(4)
+                                        .filter_map(|g| g["url"].as_str())
+                                        .filter_map(|u| crate::browse::fetch_image_bytes(u).ok())
+                                        .filter_map(|b| image::load_from_memory(&b).ok())
+                                        .map(|im| {
+                                            let rgba = im.thumbnail(360, 200).to_rgba8();
+                                            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                                                rgba.as_raw(),
+                                                rgba.width(),
+                                                rgba.height(),
+                                            );
+                                            slint::Image::from_rgba8(buf)
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            let clean_body = crate::browse::clean_markdown(val["body"].as_str().unwrap_or(""));
                             w.set_explore_detail(ExploreDetail {
                                 id: SharedString::from(id_s),
                                 title: SharedString::from(val["title"].as_str().unwrap_or("")),
                                 author: SharedString::from(""),
                                 description: SharedString::from(""),
-                                body: SharedString::from(val["body"].as_str().unwrap_or("")),
+                                body: SharedString::from(clean_body),
                                 kind: SharedString::from(kind_s),
+                                gallery: ModelRc::from(Rc::new(VecModel::from(gallery))),
                             });
                             w.set_explore_detail_visible(true);
                             w.set_status(SharedString::from("Ready"));
@@ -497,7 +534,6 @@ pub fn run() -> Result<()> {
     }
 
     win.on_open_mods_folder(|| window::open_folder(&paths::mods_dir()));
-    win.on_browse_online(bind(Box::new(|a| a.start_browse())));
 
     {
         let app = Rc::clone(&app);
@@ -567,7 +603,6 @@ pub fn run() -> Result<()> {
     }
 
     win.on_open_link(|url| window::open_url(&url));
-    win.on_cancel_browse(bind(Box::new(|a| a.cancel_browse())));
     win.on_close_crash(bind(Box::new(|a| a.crash = None)));
     win.on_open_logs_folder(|| window::open_folder(&paths::game_dir().join("logs")));
 
@@ -641,7 +676,6 @@ pub fn run() -> Result<()> {
         timer.start(TimerMode::Repeated, Duration::from_millis(150), move || {
             let mut a = app.borrow_mut();
             let mut dirty = a.poll_progress();
-            dirty |= a.poll_browse();
             if let Some(r) = crate::logs::take_pending() {
                 a.crash = Some(r);
                 dirty = true;
