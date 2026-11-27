@@ -468,22 +468,35 @@ pub fn run() -> Result<()> {
                     sync_ui(&w, &a);
                 }
             }
-            let app_cb = Rc::clone(&app);
             let weak_cb = weak.clone();
             std::thread::spawn(move || {
                 let res = crate::browse::install_for_target(&id_s, &kind_s, &mc_s, &loader_s);
                 let _ = slint::invoke_from_event_loop(move || {
-                    let mut a = app_cb.borrow_mut();
+                    let Some(w) = weak_cb.upgrade() else { return };
                     match res {
                         Ok(files) => {
-                            a.status = format!("installed {}", files.join(", "));
-                            a.mods = crate::mods::list();
-                            a.packs = crate::packs::list();
+                            w.set_status(SharedString::from(format!("installed {}", files.join(", "))));
+                            let mods_list: Vec<ModItem> = crate::mods::list()
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, m)| ModItem {
+                                    name: SharedString::from(m.name),
+                                    enabled: m.enabled,
+                                    index: i as i32,
+                                })
+                                .collect();
+                            w.set_mods(ModelRc::from(Rc::new(VecModel::from(mods_list))));
+                            let packs_list: Vec<PackItem> = crate::packs::list()
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, p)| PackItem {
+                                    name: SharedString::from(p),
+                                    index: i as i32,
+                                })
+                                .collect();
+                            w.set_packs(ModelRc::from(Rc::new(VecModel::from(packs_list))));
                         }
-                        Err(e) => a.status = format!("install error: {e}"),
-                    }
-                    if let Some(w) = weak_cb.upgrade() {
-                        sync_ui(&w, &a);
+                        Err(e) => w.set_status(SharedString::from(format!("install error: {e}"))),
                     }
                 });
             });
