@@ -66,8 +66,6 @@ pub struct App {
     pub mods: Vec<mods::ModEntry>,
     pub packs: Vec<String>,
     pub worlds: Vec<String>,
-    pub browse_launch: Option<(Instant, String)>,
-    browse: Option<browse::BrowseServer>,
     pending_delete: Option<DeleteTarget>,
     pub hide_after_launch: bool,
     pub show_logs_separate: bool,
@@ -97,8 +95,6 @@ impl App {
             mods: mods::list(),
             packs: packs::list(),
             worlds: worlds::list(),
-            browse_launch: None,
-            browse: None,
             pending_delete: None,
             hide_after_launch: st.hide_after_launch,
             show_logs_separate: st.show_logs_separate,
@@ -279,50 +275,6 @@ impl App {
                 }
             }
         }
-    }
-
-    pub fn start_browse(&mut self) {
-        if self.browse.is_none() {
-            match browse::start() {
-                Ok(s) => self.browse = Some(s),
-                Err(e) => {
-                    self.status = format!("browser error: {e}");
-                    return;
-                }
-            }
-        }
-        let kind = if self.current_tab == Tab::Textures { "resourcepack" } else { "mod" };
-        if let Some(s) = &self.browse {
-            self.browse_launch = Some((Instant::now(), s.url(kind)));
-        }
-    }
-
-    pub fn poll_browse(&mut self) -> bool {
-        let mut dirty = self.browse_launch.is_some();
-        if let Some(s) = &self.browse {
-            let mut changed = false;
-            while let Ok(msg) = s.events.try_recv() {
-                self.status = msg;
-                changed = true;
-                dirty = true;
-            }
-            if changed {
-                self.mods = mods::list();
-                self.packs = packs::list();
-            }
-        }
-        let ready = self
-            .browse_launch
-            .as_ref()
-            .filter(|(t, _)| t.elapsed() >= Duration::from_secs(3))
-            .map(|(_, u)| u.clone());
-        if let Some(url) = ready {
-            window::open_url(&url);
-            self.browse_launch = None;
-            self.status = format!("browser: {url}");
-            dirty = true;
-        }
-        dirty
     }
 
     pub fn launch_version(&mut self, id: String) {

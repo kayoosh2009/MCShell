@@ -12,24 +12,34 @@ use crate::{paths, versions};
 
 const API: &str = "https://api.modrinth.com/v2";
 const USER_AGENT: &str = "MCShell/0.1.0 (github.com/kayoosh2009/MCShell)";
-const INDEX_HTML: &str = include_str!("web/index.html");
-const STYLE_CSS: &str = include_str!("web/style.css");
-const SCRIPT_JS: &str = include_str!("web/script.js");
 
-struct State {
-    token: String,
-    tx: Mutex<Sender<String>>,
-}
-
-pub struct BrowseServer {
-    base: String,
-    pub events: Receiver<String>,
-}
-
-impl BrowseServer {
-    pub fn url(&self, kind: &str) -> String {
-        format!("{}&kind={kind}", self.base)
+pub fn fetch_image_bytes(url: &str) -> Result<Vec<u8>> {
+    if url.is_empty() {
+        bail!("empty url");
     }
+    let resp = ureq::get(url).set("User-Agent", USER_AGENT).call()?;
+    let mut bytes = Vec::new();
+    resp.into_reader().take(2 * 1024 * 1024).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+pub fn clean_markdown(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.lines()
+        .map(|l| l.trim().trim_start_matches('#').trim())
+        .filter(|l| !l.is_empty() && *l != "---" && !l.starts_with("!["))
+        .map(|l| l.replace("**", "").replace('`', ""))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub struct Context {
