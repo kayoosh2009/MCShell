@@ -93,13 +93,23 @@ component KindChip inherits Rectangle {
 
 export component ExploreTab inherits Rectangle {
     in property <[ExploreItem]> items: [];
+    in property <[ExploreTarget]> targets: [];
     in-out property <string> search-query: "";
 
     // 0 = Mods, 1 = Resource Packs
     in-out property <int> kind-filter: 0;
 
+    in-out property <bool> detail-visible: false;
+    in property <ExploreDetail> detail;
+
+    in-out property <bool> picker-visible: false;
+    in-out property <string> picker-id: "";
+    in-out property <string> picker-title: "";
+    in-out property <string> picker-kind: "";
+
     callback search-explore(string, int);
-    callback download-explore(string, string);
+    callback open-explore-detail(string, string);
+    callback install-explore(string, string, string, string);
     callback browse-online();
 
     vertical-stretch: 1;
@@ -209,7 +219,10 @@ export component ExploreTab inherits Rectangle {
 
                     animate background { duration: 120ms; }
 
-                    card-touch := TouchArea {}
+                    card-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-explore-detail(item.id, item.kind); }
+                    }
 
                     HorizontalLayout {
                         padding-left: 14px;
@@ -265,7 +278,12 @@ export component ExploreTab inherits Rectangle {
 
                             dl-touch := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { root.download-explore(item.id, item.kind); }
+                                clicked => {
+                                    root.picker-id = item.id;
+                                    root.picker-title = item.title;
+                                    root.picker-kind = item.kind;
+                                    root.picker-visible = true;
+                                }
                             }
 
                             Image {
@@ -275,6 +293,160 @@ export component ExploreTab inherits Rectangle {
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
                                 colorize: #0d1011;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Меню мода (по клику на карточку)
+    if detail-visible : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000aa;
+
+        TouchArea {}
+
+        Rectangle {
+            width: 520px;
+            height: 400px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #14181a;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #ffffff30;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: detail.title; color: #ffffff; font-size: 16px; font-weight: 700; overflow: elide; }
+                        Text { text: "by " + detail.author; color: #9ca3af; font-size: 12px; }
+                    }
+                    ExpBtn {
+                        label: "Download";
+                        primary: true;
+                        clicked => {
+                            root.picker-id = detail.id;
+                            root.picker-title = detail.title;
+                            root.picker-kind = detail.kind;
+                            root.picker-visible = true;
+                        }
+                    }
+                    ExpBtn {
+                        label: "Close";
+                        clicked => { root.detail-visible = false; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: #ffffff14; }
+
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: detail.description;
+                            color: #e5e7eb;
+                            font-size: 12px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: detail.body;
+                            color: #9ca3af;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Окно выбора версии (по клику на кнопку скачать)
+    if picker-visible : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000aa;
+
+        TouchArea {}
+
+        Rectangle {
+            width: 340px;
+            height: 300px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #14181a;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #ffffff30;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "Install: " + picker-title;
+                        color: #ffffff;
+                        font-size: 14px;
+                        font-weight: 700;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    ExpBtn {
+                        label: "Cancel";
+                        clicked => { root.picker-visible = false; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: #ffffff14; }
+
+                if targets.length == 0 : Text {
+                    text: "No installed versions found.\nInstall a version first!";
+                    color: #9ca3af;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+
+                if targets.length > 0 : ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        for t in targets : Rectangle {
+                            height: 36px;
+                            border-radius: 6px;
+                            background: t-touch.has-hover ? #ffffff22 : #ffffff0e;
+                            border-width: 1px;
+                            border-color: t-touch.has-hover ? #ffffff40 : #ffffff18;
+
+                            t-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.picker-visible = false;
+                                    root.install-explore(root.picker-id, root.picker-kind, t.mc, t.loader);
+                                }
+                            }
+
+                            Text {
+                                text: t.label;
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 600;
+                                x: 12px;
+                                vertical-alignment: center;
                             }
                         }
                     }
