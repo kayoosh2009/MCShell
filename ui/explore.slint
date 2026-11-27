@@ -101,6 +101,9 @@ export component ExploreTab inherits Rectangle {
     // 0 = Mods, 1 = Resource Packs
     in-out property <int> kind-filter: 0;
 
+    in-out property <bool> loading: false;
+    in-out property <bool> has-more: true;
+
     in-out property <bool> detail-visible: false;
     in property <ExploreDetail> detail;
 
@@ -110,6 +113,7 @@ export component ExploreTab inherits Rectangle {
     in-out property <string> picker-kind: "";
 
     callback search-explore(string, int);
+    callback load-more-explore(string, int, int);
     callback open-explore-detail(string, string);
     callback install-explore(string, string, string, string);
 
@@ -178,7 +182,7 @@ export component ExploreTab inherits Rectangle {
 
         Rectangle { height: 1px; background: #ffffff14; }
 
-        if items.length == 0 : VerticalLayout {
+        if items.length == 0 && !loading : VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: 10px;
@@ -191,8 +195,28 @@ export component ExploreTab inherits Rectangle {
             }
         }
 
+        if items.length == 0 && loading : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("icons/load.png");
+                    width: 28px;
+                    height: 28px;
+                    colorize: #ffffff;
+                    rotation-angle: mod(animation-tick() / 1s, 1) * 360deg;
+                }
+            }
+        }
+
         if items.length > 0 : ScrollView {
             vertical-stretch: 1;
+            scrolled => {
+                if (!root.loading && root.has-more && -self.viewport-y + self.visible-height >= self.viewport-height - 40px) {
+                    root.load-more-explore(search-input.text, kind-filter, items.length);
+                }
+            }
             VerticalLayout {
                 spacing: 8px;
                 alignment: start;
@@ -298,6 +322,19 @@ export component ExploreTab inherits Rectangle {
                                 colorize: #0d1011;
                             }
                         }
+                    }
+                }
+
+                if loading : HorizontalLayout {
+                    height: 44px;
+                    alignment: center;
+                    Image {
+                        source: @image-url("icons/load.png");
+                        width: 22px;
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        colorize: #ffffff;
+                        rotation-angle: mod(animation-tick() / 1s, 1) * 360deg;
                     }
                 }
             }
