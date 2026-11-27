@@ -104,13 +104,7 @@ impl App {
         self.save_settings();
     }
 
-    fn more_len(&self) -> usize {
-        match self.more_page {
-            0 => 3,
-            1 => crate::java::JAVAS.len(),
-            _ => 0,
-        }
-    }
+    
 
     pub fn spawn_java_install(&mut self, major: u32) {
         self.progress_log.clear();
@@ -207,49 +201,7 @@ impl App {
         changed
     }
 
-    fn ask_delete(&mut self, target: DeleteTarget, label: &str) {
-        self.pending_delete = Some(target);
-        self.input_mode = InputMode::ConfirmDelete;
-        self.status = format!("Delete {label}? (y/n)");
-    }
-
-    fn confirm_delete(&mut self) {
-        let Some(target) = self.pending_delete.take() else { return };
-        self.input_mode = InputMode::Normal;
-        match target {
-            DeleteTarget::Version(id) => match versions::delete_version(&id) {
-                Ok(()) => {
-                    self.status = format!("deleted {id}");
-                    self.progress_log.clear();
-                    self.installed = versions::installed_versions();
-                    if self.list_index >= self.installed.len() && self.list_index > 0 {
-                        self.list_index -= 1;
-                    }
-                }
-                Err(e) => self.status = format!("delete error: {e}"),
-            },
-            DeleteTarget::Mod(m) => {
-                self.status = match mods::remove(&m) {
-                    Ok(()) => format!("removed {}", m.name),
-                    Err(e) => format!("remove error: {e}"),
-                };
-                self.mods = mods::list();
-                if self.list_index >= self.mods.len() && self.list_index > 0 {
-                    self.list_index -= 1;
-                }
-            }
-            DeleteTarget::Pack(name) => {
-                self.status = match packs::remove(&name) {
-                    Ok(()) => format!("removed {name}"),
-                    Err(e) => format!("remove error: {e}"),
-                };
-                self.packs = packs::list();
-                if self.list_index >= self.packs.len() && self.list_index > 0 {
-                    self.list_index -= 1;
-                }
-            }
-        }
-    }
+    
 
     pub fn launch_version(&mut self, id: String) {
         let uuid = self.profile.offline_uuid();
