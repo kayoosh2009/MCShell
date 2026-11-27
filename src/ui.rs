@@ -121,6 +121,16 @@ fn sync_ui(win: &MainWindow, app: &App) {
     let worlds: Vec<SharedString> = app.worlds.iter().map(SharedString::from).collect();
     win.set_worlds(ModelRc::from(Rc::new(VecModel::from(worlds))));
 
+    let targets: Vec<ExploreTarget> = crate::browse::list_targets_info()
+        .into_iter()
+        .map(|(mc, loader, label)| ExploreTarget {
+            mc: SharedString::from(mc),
+            loader: SharedString::from(loader),
+            label: SharedString::from(label),
+        })
+        .collect();
+    win.set_explore_targets(ModelRc::from(Rc::new(VecModel::from(targets))));
+
     let javas: Vec<JavaItem> = crate::java::JAVAS
         .iter()
         .map(|(m, note)| JavaItem {
@@ -359,24 +369,124 @@ pub fn run() -> Result<()> {
         let app = Rc::clone(&app);
         let weak = win.as_weak();
         win.on_search_explore(move |q, kind| {
-            let mut a = app.borrow_mut();
-            let what = if kind == 0 { "mods" } else { "resource packs" };
-            a.status = format!("explore {what}: '{q}' (connect API next)");
-            if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &a);
+            let kind_str = if kind == 0 { "mod" } else { "resourcepack" };
+            let query = q.to_string();
+            {
+                let mut a = app.borrow_mut();
+                a.status = format!("searching {kind_str}s...");
+                if let Some(w) = weak.upgrade() {
+                    sync_ui(&w, &a);
+                }
             }
+            let weak_cb = weak.clone();
+            std::thread::spawn(move || {
+                let res = crate::browse::search_api(&query, kind_str);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = weak_cb.upgrade() else { return };
+                    match res {
+                        Ok(val) => {
+                            let items: Vec<ExploreItem> = val["hits"]
+                                .as_array()
+                                .map(|arr| {
+                                    arr.iter()
+                                        .map(|h| {
+                                            let dl = h["downloads"].as_u64().unwrap_or(0);
+                                            let dl_str = if dl >= 1_000_000 {
+                                                format!("{:.1}M", dl as f64 / 1_000_000.0)
+                                            } else if dl >= 1_000 {
+                                                format!("{:.1}K", dl as f64 / 1_000.0)
+                                            } else {
+                                                dl.to_string()
+                                            };
+                                            ExploreItem {
+                                                id: SharedString::from(h["project_id"].as_str().unwrap_or("")),
+                                                title: SharedString::from(h["title"].as_str().unwrap_or("")),
+                                                description: SharedString::from(h["description"].as_str().unwrap_or("")),
+                                                author: SharedString::from(h["author"].as_str().unwrap_or("")),
+                                                downloads: SharedString::from(dl_str),
+                                                kind: SharedString::from(kind_str),
+                                            }
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            w.set_status(SharedString::from(format!("found {} results", items.len())));
+                            w.set_explore_items(ModelRc::from(Rc::new(VecModel::from(items))));
+                        }
+                        Err(e) => w.set_status(SharedString::from(format!("search error: {e}"))),
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let weak = win.as_weak();
+        win.on_open_explore_detail(move |id, kind| {
+            let id_s = id.to_string();
+            let kind_s = kind.to_string();
+            if let Some(w) = weak.upgrade() {
+                w.set_status(SharedString::from("loading mod info..."));
+            }
+            let weak_cb = weak.clone();
+            std::thread::spawn(move || {
+                let res = crate::browse::fetch_project_info(&id_s);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = weak_cb.upgrade() else { return };
+                    match res {
+                        Ok(val) => {
+                            w.set_explore_detail(ExploreDetail {
+                                id: SharedString::from(id_s),
+                                title: SharedString::from(val["title"].as_str().unwrap_or("")),
+                                author: SharedString::from(""),
+                                description: SharedString::from(""),
+                                body: SharedString::from(val["body"].as_str().unwrap_or("")),
+                                kind: SharedString::from(kind_s),
+                            });
+                            w.set_explore_detail_visible(true);
+                            w.set_status(SharedString::from("Ready"));
+                        }
+                        Err(e) => w.set_status(SharedString::from(format!("info error: {e}"))),
+                    }
+                });
+            });
         });
     }
 
     {
         let app = Rc::clone(&app);
         let weak = win.as_weak();
-        win.on_download_explore(move |id, kind| {
-            let mut a = app.borrow_mut();
-            a.status = format!("download {kind} {id} (connect API next)");
-            if let Some(w) = weak.upgrade() {
-                sync_ui(&w, &a);
+        win.on_install_explore(move |id, kind, mc, loader| {
+            let id_s = id.to_string();
+            let kind_s = kind.to_string();
+            let mc_s = mc.to_string();
+            let loader_s = loader.to_string();
+            {
+                let mut a = app.borrow_mut();
+                a.status = format!("installing {id_s} for {mc_s}...");
+                if let Some(w) = weak.upgrade() {
+                    sync_ui(&w, &a);
+                }
             }
+            let app_cb = Rc::clone(&app);
+            let weak_cb = weak.clone();
+            std::thread::spawn(move || {
+                let res = crate::browse::install_for_target(&id_s, &kind_s, &mc_s, &loader_s);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let mut a = app_cb.borrow_mut();
+                    match res {
+                        Ok(files) => {
+                            a.status = format!("installed {}", files.join(", "));
+                            a.mods = crate::mods::list();
+                            a.packs = crate::packs::list();
+                        }
+                        Err(e) => a.status = format!("install error: {e}"),
+                    }
+                    if let Some(w) = weak_cb.upgrade() {
+                        sync_ui(&w, &a);
+                    }
+                });
+            });
         });
     }
 
