@@ -1,8 +1,7 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::{Duration, Instant};
 
 use crate::profile::Profile;
-use crate::{browse, fabric, launcher, mods, packs, skin, versions, window, worlds};
+use crate::{fabric, launcher, mods, packs, skin, versions, worlds};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {

@@ -1,9 +1,8 @@
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Mutex, OnceLock};
+
+static IMG_CACHE: OnceLock<Mutex<HashMap<String, Vec<u8>>>> = OnceLock::new();
 
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
@@ -47,89 +46,7 @@ pub struct Context {
     pub loader: Option<String>,
 }
 
-pub fn start() -> Result<BrowseServer> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let port = listener.local_addr()?.port();
-    let token = random_token()?;
-    let (tx, rx) = mpsc::channel();
-    let state = Arc::new(State { token: token.clone(), tx: Mutex::new(tx) });
 
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let state = state.clone();
-            std::thread::spawn(move || {
-                let _ = handle(stream, &state);
-            });
-        }
-    });
-
-    Ok(BrowseServer { base: format!("http://127.0.0.1:{port}/?t={token}"), events: rx })
-}
-
-fn random_token() -> Result<String> {
-    let mut buf = [0u8; 16];
-    File::open("/dev/urandom")?.read_exact(&mut buf)?;
-    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-fn decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            b'%' if i + 2 < b.len() => {
-                let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
-                match hex {
-                    Some(v) => {
-                        out.push(v);
-                        i += 3;
-                    }
-                    None => {
-                        out.push(b'%');
-                        i += 1;
-                    }
-                }
-            }
-            c => {
-                out.push(c);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).to_string()
-}
-
-fn parse_query(q: &str) -> HashMap<String, String> {
-    q.split('&')
-        .filter_map(|p| p.split_once('='))
-        .map(|(k, v)| (decode(k), decode(v)))
-        .collect()
-}
-
-fn respond(stream: &mut TcpStream, code: u16, ctype: &str, body: &[u8]) -> Result<()> {
-    let reason = match code {
-        200 => "OK",
-        403 => "Forbidden",
-        404 => "Not Found",
-        _ => "Error",
-    };
-    let head = format!(
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(body)?;
-    Ok(())
-}
-
-fn json_response(stream: &mut TcpStream, code: u16, v: &Value) -> Result<()> {
-    respond(stream, code, "application/json", &serde_json::to_vec(v)?)
-}
 
 fn safe(s: &str) -> Option<String> {
     let ok = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_');
@@ -158,74 +75,7 @@ pub fn detect_context() -> Context {
     Context { mc_version: vanilla.and_then(|v| safe(&v)), loader: None }
 }
 
-fn handle(mut stream: TcpStream, state: &Arc<State>) -> Result<()> {
-    let mut buf = [0u8; 8192];
-    let n = stream.read(&mut buf)?;
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let mut parts = req.lines().next().unwrap_or("").split_whitespace();
-    let method = parts.next().unwrap_or("");
-    let target = parts.next().unwrap_or("/");
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let q = parse_query(query);
 
-    // Статику отдаём без токена: <link>/<script src> идут по относительным
-    // путям без query, а сами файлы ничего не меняют и не читают.
-    match (method, path) {
-        ("GET", "/") if q.get("t").map(String::as_str) == Some(state.token.as_str()) => {
-            return respond(&mut stream, 200, "text/html; charset=utf-8", INDEX_HTML.as_bytes());
-        }
-        ("GET", "/") => return respond(&mut stream, 403, "text/plain", b"forbidden"),
-        ("GET", "/style.css") => return respond(&mut stream, 200, "text/css", STYLE_CSS.as_bytes()),
-        ("GET", "/script.js") => return respond(&mut stream, 200, "text/javascript", SCRIPT_JS.as_bytes()),
-        _ => {}
-    }
-
-    if q.get("t").map(String::as_str) != Some(state.token.as_str()) {
-        return respond(&mut stream, 403, "text/plain", b"forbidden");
-    }
-
-    match (method, path) {
-        ("GET", "/api/info") => {
-            let ctx = detect_context();
-            json_response(&mut stream, 200, &json!({ "version": ctx.mc_version, "loader": ctx.loader }))
-        }
-        ("GET", "/api/targets") => json_response(&mut stream, 200, &json!(list_targets())),
-        ("GET", "/api/installed") => {
-            json_response(&mut stream, 200, &json!(installed_ids(kind_of(&q))))
-        }
-        ("GET", "/api/tags") => match fetch_tags(kind_of(&q)) {
-            Ok(v) => json_response(&mut stream, 200, &v),
-            Err(e) => json_response(&mut stream, 500, &json!({ "error": e.to_string() })),
-        },
-        ("GET", "/api/project") => {
-            let id = q.get("id").cloned().unwrap_or_default();
-            match fetch_project(&id) {
-                Ok(v) => json_response(&mut stream, 200, &v),
-                Err(e) => json_response(&mut stream, 500, &json!({ "error": e.to_string() })),
-            }
-        }
-        ("GET", "/api/search") => match search(&q) {
-            Ok(v) => json_response(&mut stream, 200, &v),
-            Err(e) => json_response(&mut stream, 500, &json!({ "error": e.to_string() })),
-        },
-        ("POST", "/api/install") => {
-            let id = q.get("id").cloned().unwrap_or_default();
-            let ctx = Context {
-                mc_version: q.get("mc").and_then(|m| safe(m)),
-                loader: q.get("loader").filter(|l| !l.is_empty()).and_then(|l| safe(l)),
-            };
-            let result = install_root(&id, kind_of(&q), &ctx);
-            match result {
-                Ok(done) => {
-                    let _ = state.tx.lock().unwrap().send(format!("installed {}", done.join(", ")));
-                    json_response(&mut stream, 200, &json!({ "ok": true, "files": done }))
-                }
-                Err(e) => json_response(&mut stream, 200, &json!({ "ok": false, "error": e.to_string() })),
-            }
-        }
-        _ => respond(&mut stream, 404, "text/plain", b"not found"),
-    }
-}
 
 fn search(q: &HashMap<String, String>) -> Result<Value> {
     let kind = kind_of(q);
