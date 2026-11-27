@@ -36,27 +36,11 @@ impl Tab {
     }
 }
 
-pub enum InputMode {
-    Normal,
-    EditingUsername,
-    EditingVersion,
-    ConfirmDelete,
-}
-
-pub enum DeleteTarget {
-    Version(String),
-    Mod(mods::ModEntry),
-    Pack(String),
-}
-
 pub struct App {
     pub current_tab: Tab,
-    pub should_quit: bool,
     pub status: String,
     pub progress_log: Vec<String>,
     pub profile: Profile,
-    pub input_mode: InputMode,
-    pub input_buffer: String,
     pub has_skin: bool,
     pub installed: Vec<String>,
     pub remote_versions: Vec<versions::VersionEntry>,
@@ -65,13 +49,10 @@ pub struct App {
     pub mods: Vec<mods::ModEntry>,
     pub packs: Vec<String>,
     pub worlds: Vec<String>,
-    pending_delete: Option<DeleteTarget>,
     pub hide_after_launch: bool,
     pub show_logs_separate: bool,
     pub discord_on: bool,
-    pub more_page: usize,
     pub crash: Option<crate::logs::Report>,
-    pending_launch: Option<String>,
     progress_rx: Option<Receiver<String>>,
 }
 
@@ -80,12 +61,9 @@ impl App {
         let st = crate::settings::load();
         Self {
             current_tab: Tab::Profile,
-            should_quit: false,
-            status: "arrows/tab: switch tabs, q: quit".to_string(),
+            status: "Ready".to_string(),
             progress_log: Vec::new(),
             profile: Profile::load(),
-            input_mode: InputMode::Normal,
-            input_buffer: String::new(),
             has_skin: skin::has_skin(),
             installed: versions::installed_versions(),
             remote_versions: Vec::new(),
@@ -94,13 +72,10 @@ impl App {
             mods: mods::list(),
             packs: packs::list(),
             worlds: worlds::list(),
-            pending_delete: None,
             hide_after_launch: st.hide_after_launch,
             show_logs_separate: st.show_logs_separate,
             discord_on: st.discord,
-            more_page: 0,
             crash: None,
-            pending_launch: None,
             progress_rx: None,
         }
     }
