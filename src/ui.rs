@@ -166,13 +166,6 @@ fn sync_ui(win: &MainWindow, app: &App) {
     win.set_about_discord(SharedString::from(DISCORD));
     win.set_about_telegram(SharedString::from(TELEGRAM));
 
-    let browse_secs = app
-        .browse_launch
-        .as_ref()
-        .map(|(start, _)| 3i32.saturating_sub(start.elapsed().as_secs() as i32).max(1))
-        .unwrap_or(0);
-    win.set_browse_seconds(browse_secs);
-
     if let Some(r) = &app.crash {
         win.set_crash_visible(true);
         win.set_crash_version(SharedString::from(r.version.as_str()));

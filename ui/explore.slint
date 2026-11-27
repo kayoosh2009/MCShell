@@ -112,7 +112,6 @@ export component ExploreTab inherits Rectangle {
     callback search-explore(string, int);
     callback open-explore-detail(string, string);
     callback install-explore(string, string, string, string);
-    callback browse-online();
 
     vertical-stretch: 1;
     background: #0d1011cc;
@@ -155,11 +154,6 @@ export component ExploreTab inherits Rectangle {
             }
 
             Rectangle { horizontal-stretch: 1; }
-
-            ExpBtn {
-                label: "Open Browser";
-                clicked => { root.browse-online(); }
-            }
         }
 
         // Поисковик (по Enter)
@@ -190,19 +184,10 @@ export component ExploreTab inherits Rectangle {
             spacing: 10px;
 
             Text {
-                text: "Type a name and press Enter to search\nor open Modrinth in browser";
+                text: "Type a name and press Enter to search Modrinth";
                 color: #9ca3af;
                 font-size: 13px;
                 horizontal-alignment: center;
-            }
-            HorizontalLayout {
-                alignment: center;
-                ExpBtn {
-                    label: "Browse Online";
-                    primary: true;
-                    height: 32px;
-                    clicked => { root.browse-online(); }
-                }
             }
         }
 
@@ -227,9 +212,25 @@ export component ExploreTab inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        padding-left: 14px;
+                        padding-left: 12px;
                         padding-right: 12px;
                         spacing: 12px;
+
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 6px;
+                            background: #ffffff10;
+                            clip: true;
+
+                            if item.icon.width > 0 : Image {
+                                source: item.icon;
+                                width: 100%;
+                                height: 100%;
+                                image-fit: cover;
+                            }
+                        }
 
                         VerticalLayout {
                             horizontal-stretch: 1;
@@ -351,11 +352,31 @@ export component ExploreTab inherits Rectangle {
 
                 Rectangle { height: 1px; background: #ffffff14; }
 
+                if detail.gallery.length > 0 : ScrollView {
+                    height: 110px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for img in detail.gallery : Rectangle {
+                            width: 180px;
+                            height: 100px;
+                            border-radius: 6px;
+                            background: #ffffff0a;
+                            clip: true;
+                            Image {
+                                source: img;
+                                width: 100%;
+                                height: 100%;
+                                image-fit: cover;
+                            }
+                        }
+                    }
+                }
+
                 ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
                         spacing: 8px;
-                        Text {
+                        if detail.description != "" : Text {
                             text: detail.description;
                             color: #e5e7eb;
                             font-size: 12px;
@@ -364,7 +385,7 @@ export component ExploreTab inherits Rectangle {
                         }
                         Text {
                             text: detail.body;
-                            color: #9ca3af;
+                            color: #d1d5db;
                             font-size: 12px;
                             wrap: word-wrap;
                         }
