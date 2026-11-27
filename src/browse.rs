@@ -154,31 +154,7 @@ pub fn install_for_target(id: &str, kind: &str, mc: &str, loader: &str) -> Resul
     install_root(id, kind, &ctx)
 }
 
-fn list_targets() -> Vec<Value> {
-    versions::installed_versions()
-        .into_iter()
-        .map(|id| {
-            if let Some(rest) = id.strip_prefix("fabric-loader-") {
-                if let Some((_, mc)) = rest.split_once('-') {
-                    return json!({ "id": id, "mc": mc, "loader": "fabric", "label": format!("{mc} (fabric)") });
-                }
-            }
-            json!({ "id": id, "mc": id, "loader": Value::Null, "label": format!("{id} (vanilla)") })
-        })
-        .collect()
-}
 
-fn fetch_tags(kind: &str) -> Result<Value> {
-    let list: Value = ureq::get(&format!("{API}/tag/category")).set("User-Agent", USER_AGENT).call()?.into_json()?;
-    let filtered: Vec<Value> = list
-        .as_array()
-        .ok_or_else(|| anyhow!("bad tag response"))?
-        .iter()
-        .filter(|c| c["project_type"] == kind)
-        .map(|c| json!({ "name": c["name"] }))
-        .collect();
-    Ok(json!(filtered))
-}
 
 fn fetch_project(id: &str) -> Result<Value> {
     if safe(id).is_none() {
@@ -210,24 +186,7 @@ fn record_installed(kind: &str, id: &str, filename: &str) {
     }
 }
 
-fn installed_ids(kind: &str) -> Vec<String> {
-    let dir = if kind == "mod" { paths::mods_dir() } else { paths::packs_dir() };
-    let text = std::fs::read_to_string(paths::installed_file()).unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let mut p = line.splitn(3, '|');
-        let (Some(k), Some(id), Some(file)) = (p.next(), p.next(), p.next()) else { continue };
-        if k != kind {
-            continue;
-        }
-        // файл должен реально лежать в папке (включая выключенные моды)
-        let exists = dir.join(file).is_file() || dir.join(format!("{file}.disabled")).is_file();
-        if exists && !out.iter().any(|x| x == id) {
-            out.push(id.to_string());
-        }
-    }
-    out
-}
+
 
 fn install(id: &str, kind: &str, ctx: &Context, seen: &mut Vec<String>, done: &mut Vec<String>, depth: u8) -> Result<()> {
     if depth > 3 || seen.iter().any(|s| s == id) {
