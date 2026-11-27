@@ -358,73 +358,92 @@ pub fn run() -> Result<()> {
         });
     }
 
+    let spawn_explore = |weak: slint::Weak<MainWindow>, query: String, kind: i32, offset: u32, append: bool| {
+        let kind_str = if kind == 0 { "mod" } else { "resourcepack" };
+        if let Some(w) = weak.upgrade() {
+            w.set_explore_loading(true);
+            w.set_status(SharedString::from(format!("searching {kind_str}s...")));
+            if !append {
+                w.set_explore_has_more(true);
+            }
+        }
+        std::thread::spawn(move || {
+            let res = crate::browse::search_api(&query, kind_str, offset);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(w) = weak.upgrade() else { return };
+                w.set_explore_loading(false);
+                match res {
+                    Ok(val) => {
+                        let new_items: Vec<ExploreItem> = val["hits"]
+                            .as_array()
+                            .map(|arr| {
+                                arr.iter()
+                                    .map(|h| {
+                                        let dl = h["downloads"].as_u64().unwrap_or(0);
+                                        let dl_str = if dl >= 1_000_000 {
+                                            format!("{:.1}M", dl as f64 / 1_000_000.0)
+                                        } else if dl >= 1_000 {
+                                            format!("{:.1}K", dl as f64 / 1_000.0)
+                                        } else {
+                                            dl.to_string()
+                                        };
+                                        let icon = h["icon_url"]
+                                            .as_str()
+                                            .and_then(|u| crate::browse::fetch_image_bytes(u).ok())
+                                            .and_then(|b| image::load_from_memory(&b).ok())
+                                            .map(|im| {
+                                                let rgba = im.thumbnail(64, 64).to_rgba8();
+                                                let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                                                    rgba.as_raw(),
+                                                    rgba.width(),
+                                                    rgba.height(),
+                                                );
+                                                slint::Image::from_rgba8(buf)
+                                            })
+                                            .unwrap_or_default();
+                                        ExploreItem {
+                                            id: SharedString::from(h["project_id"].as_str().unwrap_or("")),
+                                            title: SharedString::from(h["title"].as_str().unwrap_or("")),
+                                            description: SharedString::from(h["description"].as_str().unwrap_or("")),
+                                            author: SharedString::from(h["author"].as_str().unwrap_or("")),
+                                            downloads: SharedString::from(dl_str),
+                                            kind: SharedString::from(kind_str),
+                                            icon,
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        w.set_explore_has_more(new_items.len() >= 13);
+                        if append {
+                            use slint::Model;
+                            let cur = w.get_explore_items();
+                            let mut all: Vec<ExploreItem> = (0..cur.row_count()).filter_map(|i| cur.row_data(i)).collect();
+                            all.extend(new_items);
+                            w.set_status(SharedString::from(format!("loaded {} results", all.len())));
+                            w.set_explore_items(ModelRc::from(Rc::new(VecModel::from(all))));
+                        } else {
+                            w.set_status(SharedString::from(format!("found {} results", new_items.len())));
+                            w.set_explore_items(ModelRc::from(Rc::new(VecModel::from(new_items))));
+                        }
+                    }
+                    Err(e) => w.set_status(SharedString::from(format!("search error: {e}"))),
+                }
+            });
+        });
+    };
+
     {
-        let app = Rc::clone(&app);
         let weak = win.as_weak();
         win.on_search_explore(move |q, kind| {
-            let kind_str = if kind == 0 { "mod" } else { "resourcepack" };
-            let query = q.to_string();
-            {
-                let mut a = app.borrow_mut();
-                a.status = format!("searching {kind_str}s...");
-                if let Some(w) = weak.upgrade() {
-                    sync_ui(&w, &a);
-                }
-            }
-            let weak_cb = weak.clone();
-            std::thread::spawn(move || {
-                let res = crate::browse::search_api(&query, kind_str);
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(w) = weak_cb.upgrade() else { return };
-                    match res {
-                        Ok(val) => {
-                            let items: Vec<ExploreItem> = val["hits"]
-                                .as_array()
-                                .map(|arr| {
-                                    arr.iter()
-                                        .map(|h| {
-                                            let dl = h["downloads"].as_u64().unwrap_or(0);
-                                            let dl_str = if dl >= 1_000_000 {
-                                                format!("{:.1}M", dl as f64 / 1_000_000.0)
-                                            } else if dl >= 1_000 {
-                                                format!("{:.1}K", dl as f64 / 1_000.0)
-                                            } else {
-                                                dl.to_string()
-                                            };
-                                            let icon = h["icon_url"]
-                                                .as_str()
-                                                .and_then(|u| crate::browse::fetch_image_bytes(u).ok())
-                                                .and_then(|b| image::load_from_memory(&b).ok())
-                                                .map(|im| {
-                                                    let rgba = im.thumbnail(64, 64).to_rgba8();
-                                                    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                                                        rgba.as_raw(),
-                                                        rgba.width(),
-                                                        rgba.height(),
-                                                    );
-                                                    slint::Image::from_rgba8(buf)
-                                                })
-                                                .unwrap_or_default();
-                                            ExploreItem {
-                                                id: SharedString::from(h["project_id"].as_str().unwrap_or("")),
-                                                title: SharedString::from(h["title"].as_str().unwrap_or("")),
-                                                description: SharedString::from(h["description"].as_str().unwrap_or("")),
-                                                author: SharedString::from(h["author"].as_str().unwrap_or("")),
-                                                downloads: SharedString::from(dl_str),
-                                                kind: SharedString::from(kind_str),
-                                                icon,
-                                            }
-                                        })
-                                        .collect()
-                                })
-                                .unwrap_or_default();
-                            w.set_status(SharedString::from(format!("found {} results", items.len())));
-                            w.set_explore_items(ModelRc::from(Rc::new(VecModel::from(items))));
-                        }
-                        Err(e) => w.set_status(SharedString::from(format!("search error: {e}"))),
-                    }
-                });
-            });
+            spawn_explore(weak.clone(), q.to_string(), kind, 0, false);
+        });
+    }
+
+    {
+        let weak = win.as_weak();
+        win.on_load_more_explore(move |q, kind, offset| {
+            spawn_explore(weak.clone(), q.to_string(), kind, offset as u32, true);
         });
     }
 

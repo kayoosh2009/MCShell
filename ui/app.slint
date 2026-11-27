@@ -192,6 +192,8 @@ export component MainWindow inherits Window {
     in-out property <string> files-search: "";
     in property <[ExploreItem]> explore-items: [];
     in property <[ExploreTarget]> explore-targets: [];
+    in-out property <bool> explore-loading: false;
+    in-out property <bool> explore-has-more: true;
     in-out property <bool> explore-detail-visible: false;
     in property <ExploreDetail> explore-detail;
 
@@ -238,6 +240,7 @@ export component MainWindow inherits Window {
     callback open-mods-folder();
     callback search-files(string);
     callback search-explore(string, int);
+    callback load-more-explore(string, int, int);
     callback open-explore-detail(string, string);
     callback install-explore(string, string, string, string);
     callback delete-pack(int);
@@ -368,9 +371,12 @@ export component MainWindow inherits Window {
                     if active-tab == 3 : ExploreTab {
                         items: root.explore-items;
                         targets: root.explore-targets;
+                        loading <=> root.explore-loading;
+                        has-more <=> root.explore-has-more;
                         detail-visible <=> root.explore-detail-visible;
                         detail: root.explore-detail;
                         search-explore(q, k) => { root.search-explore(q, k); }
+                        load-more-explore(q, k, off) => { root.load-more-explore(q, k, off); }
                         open-explore-detail(id, kind) => { root.open-explore-detail(id, kind); }
                         install-explore(id, kind, mc, loader) => { root.install-explore(id, kind, mc, loader); }
                     }
