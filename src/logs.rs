@@ -4,16 +4,13 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use crate::paths;
-use crate::stats::fmt_bytes;
 
 pub struct Report {
     pub version: String,
     pub code: Option<i32>,
     pub findings: Vec<(String, String)>,
-    pub files: Vec<(String, String)>,
     pub tail: Vec<String>,
     pub tail_name: String,
-    pub scroll: usize,
     pub crash_file: Option<String>,
 }
 
@@ -100,27 +97,6 @@ pub fn on_exit(id: &str, code: Option<i32>, started: SystemTime) {
     }
 
     let rel = |p: &Path| p.strip_prefix(&game).unwrap_or(p).to_string_lossy().to_string();
-    let mut candidates: Vec<(String, &str)> = vec![
-        ("logs/latest.log".into(), "Main log of the last run: mod loading, errors, warnings"),
-        ("logs/debug.log".into(), "Verbose log: Mixin, resources, extra detail"),
-    ];
-    if let Some((p, _)) = &crash_any {
-        candidates.push((rel(p), "Crash report: read 'Description' and 'Caused by'"));
-    }
-    if let Some((p, _)) = &hs_any {
-        candidates.push((rel(p), "Java itself crashed: memory, drivers or natives"));
-    }
-    candidates.push(("resolve_debug.log".into(), "Launcher: which libraries were found or MISSING"));
-    candidates.push(("launch_args.txt".into(), "Launcher: exact Java arguments and classpath"));
-
-    let files: Vec<(String, String)> = candidates
-        .into_iter()
-        .filter_map(|(name, desc)| {
-            let size = fs::metadata(game.join(&name)).ok()?.len();
-            Some((format!("{name} ({})", fmt_bytes(size)), desc.to_string()))
-        })
-        .collect();
-
     let (tail, tail_name) = if !latest.is_empty() {
         (latest, "logs/latest.log".to_string())
     } else if let Some(p) = crash.as_ref().or(hs.as_ref()) {
@@ -128,16 +104,13 @@ pub fn on_exit(id: &str, code: Option<i32>, started: SystemTime) {
     } else {
         (vec!["(no log files found)".to_string()], "-".to_string())
     };
-    let scroll = tail.len().saturating_sub(25);
 
     let report = Report {
         version: id.to_string(),
         code,
         findings,
-        files,
         tail,
         tail_name,
-        scroll,
         crash_file: crash.or(hs).map(|p| p.to_string_lossy().to_string()),
     };
     *PENDING.lock().unwrap() = Some(report);
