@@ -1,11 +1,10 @@
 mod app;
-mod fabric;
 mod launcher;
 mod paths;
 mod profile;
 mod skin;
 mod ui;
-mod versions;
+mod version_management;
 mod skin_view;
 mod skin_server;
 mod window;
@@ -16,8 +15,9 @@ mod worlds;
 mod discord;
 mod stats;
 mod logs;
-mod java;
 mod settings;
+
+pub use version_management::{fabric, forge, java, versions};
 
 use anyhow::Result;
 

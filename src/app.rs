@@ -1,7 +1,7 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::profile::Profile;
-use crate::{fabric, launcher, mods, packs, skin, versions, worlds};
+use crate::{fabric, forge, launcher, mods, packs, skin, versions, worlds};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -143,6 +143,19 @@ impl App {
                     None => { let _ = tx.send("no fabric loader found".to_string()); }
                 },
                 Err(e) => { let _ = tx.send(format!("error: {e}")); }
+            }
+        });
+    }
+
+    pub fn spawn_forge_install(&mut self, mc_version: String) {
+        self.progress_log.clear();
+        let (tx, rx) = mpsc::channel();
+        self.progress_rx = Some(rx);
+        self.status = format!("installing forge for {mc_version}...");
+        std::thread::spawn(move || {
+            let progress = |msg: String| { let _ = tx.send(msg); };
+            if let Err(e) = forge::install_forge(&mc_version, &progress) {
+                let _ = tx.send(format!("error: {e}"));
             }
         });
     }
