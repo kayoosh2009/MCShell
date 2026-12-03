@@ -254,7 +254,12 @@ pub fn run() -> Result<()> {
         let weak = win.as_weak();
         win.on_install_forge(move |id| {
             let mut a = app.borrow_mut();
-            a.status = format!("forge for {id}: not implemented yet");
+            let clean = id.trim().to_string();
+            let target = if !clean.is_empty() { Some(clean) } else { a.last_vanilla.clone() };
+            match target {
+                Some(mc) => a.spawn_forge_install(mc),
+                None => a.status = "type or install a vanilla version first".to_string(),
+            }
             if let Some(w) = weak.upgrade() {
                 sync_ui(&w, &a);
             }
