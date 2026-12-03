@@ -177,10 +177,23 @@ fn resolve(id: &str) -> Result<Resolved> {
     })
 }
 
+fn sync_version_dir(src: &std::path::Path, dst: &std::path::Path) -> Result<()> {
+    fs::create_dir_all(src)?;
+    if dst.is_symlink() {
+        fs::remove_file(dst)?;
+    } else if dst.exists() {
+        fs::remove_dir_all(dst)?;
+    }
+    std::os::unix::fs::symlink(src, dst)?;
+    Ok(())
+}
+
 pub fn launch(id: &str, username: &str, uuid: &str, show_logs_separate: bool, win: Result<String, String>) -> Result<()> {
     let resolved = resolve(id)?;
     let java = crate::java::path_for(resolved.java_major);
     fs::create_dir_all(paths::game_dir())?;
+    sync_version_dir(&paths::version_mods_dir(id), &paths::mods_dir())?;
+    sync_version_dir(&paths::version_packs_dir(id), &paths::packs_dir())?;
 
     skin_server::ensure_authlib_injector()?;
     let server = skin_server::SkinServer::start(username.to_string(), uuid.to_string())?;

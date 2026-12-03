@@ -45,6 +45,14 @@ pub fn mods_dir() -> PathBuf {
     game_dir().join("mods")
 }
 
+pub fn version_mods_dir(id: &str) -> PathBuf {
+    versions_dir().join(id).join("mods")
+}
+
+pub fn version_packs_dir(id: &str) -> PathBuf {
+    versions_dir().join(id).join("resourcepacks")
+}
+
 pub fn saves_dir() -> PathBuf {
     game_dir().join("saves")
 }
