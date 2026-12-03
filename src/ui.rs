@@ -364,6 +364,7 @@ pub fn run() -> Result<()> {
             w.set_explore_loading(true);
             w.set_status(SharedString::from(format!("searching {kind_str}s...")));
             if !append {
+                w.set_explore_items(ModelRc::from(Rc::new(VecModel::from(Vec::<ExploreItem>::new()))));
                 w.set_explore_has_more(true);
             }
         }
