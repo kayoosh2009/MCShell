@@ -18,7 +18,7 @@ Name=MCShell
 Type=Application
 Exec=mcshell
 Icon=mcshell
-Terminal=true
+Terminal=false
 Categories=Game;Utility;
 EOF
 

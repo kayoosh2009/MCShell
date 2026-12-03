@@ -34,7 +34,7 @@ Name=MCShell
 Type=Application
 Exec=$BIN_DIR/MCShell.AppImage
 Icon=mcshell
-Terminal=true
+Terminal=false
 Categories=Game;Utility;
 EOF
 
