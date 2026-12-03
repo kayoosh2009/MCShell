@@ -310,6 +310,7 @@ export component MainWindow inherits Window {
                     if active-tab == 2 : FilesTab {
                         mods: root.mods;
                         packs: root.packs;
+                        active-version: root.selected-version;
                         search-files(q) => { root.search-files(q); }
                         toggle-mod(i) => { root.toggle-mod(i); }
                         delete-mod(i) => { root.delete-mod(i); }
