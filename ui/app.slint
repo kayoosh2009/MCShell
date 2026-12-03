@@ -109,55 +109,7 @@ component ActionButton inherits Rectangle {
     }
 }
 
-component ToggleRow inherits Rectangle {
-    in property <string> label;
-    in property <bool> checked;
-    callback toggled();
 
-    height: 38px;
-    border-radius: 6px;
-    background: touch.has-hover ? #1c212b : #161b22;
-
-    animate background { duration: 120ms; }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 10px;
-        alignment: start;
-
-        Rectangle {
-            width: 18px;
-            height: 18px;
-            y: 10px;
-            border-radius: 4px;
-            background: checked ? #22c55e : transparent;
-            border-width: 1.5px;
-            border-color: checked ? #22c55e : #6e7681;
-
-            if checked : Text {
-                text: "✓";
-                color: #07130b;
-                font-size: 12px;
-                font-weight: 800;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        Text {
-            text: label;
-            color: #e6edf3;
-            font-size: 13px;
-            vertical-alignment: center;
-        }
-    }
-}
 
 export component MainWindow inherits Window {
     title: "MCShell";

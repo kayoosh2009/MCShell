@@ -18,22 +18,7 @@ pub enum Tab {
 impl Tab {
     pub const ALL: [Tab; 8] = [Tab::Profile, Tab::Versions, Tab::Mods, Tab::Textures, Tab::Skins, Tab::Worlds, Tab::Launch, Tab::More];
 
-    pub fn title(&self) -> &'static str {
-        match self {
-            Tab::Profile => "Profile",
-            Tab::Versions => "Versions",
-            Tab::Mods => "Mods",
-            Tab::Textures => "Textures",
-            Tab::Skins => "Skins",
-            Tab::Worlds => "Worlds",
-            Tab::Launch => "Launch",
-            Tab::More => "More",
-        }
-    }
-
-    pub fn index(&self) -> usize {
-        Tab::ALL.iter().position(|t| t == self).unwrap()
-    }
+    
 }
 
 pub struct App {
@@ -119,18 +104,7 @@ impl App {
         });
     }
 
-    fn next_tab(&mut self) {
-        let i = (self.current_tab.index() + 1) % Tab::ALL.len();
-        self.current_tab = Tab::ALL[i];
-        self.on_tab_change();
-    }
-
-    fn prev_tab(&mut self) {
-        let len = Tab::ALL.len();
-        let i = (self.current_tab.index() + len - 1) % len;
-        self.current_tab = Tab::ALL[i];
-        self.on_tab_change();
-    }
+    
 
     pub fn on_tab_change(&mut self) {
         self.list_index = 0;
