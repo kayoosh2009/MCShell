@@ -1,7 +1,6 @@
 use std::fs;
-use std::path::Path;
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 use crate::paths;
 
@@ -27,19 +26,6 @@ pub fn list() -> Vec<ModEntry> {
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
-}
-
-pub fn add(source: &Path) -> Result<String> {
-    if !source.is_file() {
-        bail!("file not found: {}", source.display());
-    }
-    if source.extension().and_then(|e| e.to_str()) != Some("jar") {
-        bail!("not a .jar file");
-    }
-    let name = source.file_name().unwrap().to_string_lossy().to_string();
-    fs::create_dir_all(paths::mods_dir())?;
-    fs::copy(source, paths::mods_dir().join(&name))?;
-    Ok(name)
 }
 
 pub fn toggle(m: &ModEntry) -> Result<()> {
