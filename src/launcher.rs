@@ -181,11 +181,16 @@ fn resolve(id: &str) -> Result<Resolved> {
 fn sync_version_dir(src: &std::path::Path, dst: &std::path::Path) -> Result<()> {
     fs::create_dir_all(src)?;
     if dst.is_symlink() {
-        fs::remove_file(dst)?;
+        let _ = fs::remove_file(dst);
     } else if dst.exists() {
-        fs::remove_dir_all(dst)?;
+        let _ = fs::remove_dir_all(dst);
     }
+    #[cfg(unix)]
     std::os::unix::fs::symlink(src, dst)?;
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_dir(src, dst).is_err() {
+        let _ = fs::create_dir_all(dst);
+    }
     Ok(())
 }
 
@@ -200,12 +205,13 @@ pub fn launch(id: &str, username: &str, uuid: &str, show_logs_separate: bool, wi
     let server = skin_server::SkinServer::start(username.to_string(), uuid.to_string())?;
     let port = server.port;
 
+    let sep = if cfg!(windows) { ";" } else { ":" };
     let classpath = resolved
         .classpath
         .iter()
         .map(|p| p.to_string_lossy().to_string())
         .collect::<Vec<_>>()
-        .join(":");
+        .join(sep);
 
     let mut ph = HashMap::new();
     ph.insert("${auth_player_name}", username.to_string());
