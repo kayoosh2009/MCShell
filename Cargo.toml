@@ -16,6 +16,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 slint-build = "1.9"
+winres = "0.1"
 
 [profile.release]
 opt-level = "z"
