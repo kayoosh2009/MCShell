@@ -45,9 +45,10 @@ fn library_jar_path(lib: &Value) -> Option<PathBuf> {
 }
 
 fn native_jar_path(lib: &Value) -> Option<PathBuf> {
+    let key = if cfg!(windows) { "natives-windows" } else { "natives-linux" };
     if let Some(path) = lib.get("downloads")
         .and_then(|d| d.get("classifiers"))
-        .and_then(|c| c.get("natives-linux"))
+        .and_then(|c| c.get(key))
         .and_then(|n| n.get("path"))
         .and_then(|p| p.as_str()) 
     {

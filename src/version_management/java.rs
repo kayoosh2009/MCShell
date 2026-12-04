@@ -19,7 +19,14 @@ pub fn dir(major: u32) -> PathBuf {
 }
 
 pub fn bin(major: u32) -> PathBuf {
-    dir(major).join("bin/java")
+    #[cfg(windows)]
+    {
+        dir(major).join("bin").join("java.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        dir(major).join("bin/java")
+    }
 }
 
 pub fn is_installed(major: u32) -> bool {
@@ -32,10 +39,14 @@ pub fn path_for(need: Option<u64>) -> String {
     let best = JAVAS.iter().map(|j| j.0).filter(|&m| m >= need && is_installed(m)).min();
     match best {
         Some(m) => bin(m).to_string_lossy().to_string(),
-        None => "java".to_string(),
+        None => {
+            #[cfg(windows)]
+            { "java.exe".to_string() }
+            #[cfg(not(windows))]
+            { "java".to_string() }
+        }
     }
 }
-
 pub fn install(major: u32, progress: &dyn Fn(String)) -> Result<()> {
     if is_installed(major) {
         progress(format!("java {major} already installed"));
@@ -46,8 +57,10 @@ pub fn install(major: u32, progress: &dyn Fn(String)) -> Result<()> {
         "aarch64" => "aarch64",
         a => bail!("unsupported arch: {a}"),
     };
-    let url = format!("https://api.adoptium.net/v3/binary/latest/{major}/ga/linux/{arch}/jre/hotspot/normal/eclipse");
-    let tmp = paths::data_dir().join("java").join(format!("{major}.tar.gz"));
+    let os = if cfg!(windows) { "windows" } else { "linux" };
+    let ext = if cfg!(windows) { "zip" } else { "tar.gz" };
+    let url = format!("https://api.adoptium.net/v3/binary/latest/{major}/ga/{os}/{arch}/jre/hotspot/normal/eclipse");
+    let tmp = paths::data_dir().join("java").join(format!("{major}.{ext}"));
 
     progress(format!("downloading java {major}..."));
     versions::download_to(&url, &tmp)?;
@@ -56,11 +69,19 @@ pub fn install(major: u32, progress: &dyn Fn(String)) -> Result<()> {
     let _ = fs::remove_dir_all(&dest);
     fs::create_dir_all(&dest)?;
     progress("extracting...".to_string());
-    let out = Command::new("tar")
-        .arg("-xzf").arg(&tmp)
-        .arg("-C").arg(&dest)
-        .arg("--strip-components=1")
-        .output()?;
+    let out = if cfg!(windows) {
+        Command::new("tar")
+            .arg("-xf").arg(&tmp)
+            .arg("-C").arg(&dest)
+            .arg("--strip-components=1")
+            .output()?
+    } else {
+        Command::new("tar")
+            .arg("-xzf").arg(&tmp)
+            .arg("-C").arg(&dest)
+            .arg("--strip-components=1")
+            .output()?
+    };
     let _ = fs::remove_file(&tmp);
     if !out.status.success() {
         let _ = fs::remove_dir_all(&dest);
