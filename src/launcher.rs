@@ -255,8 +255,18 @@ pub fn launch(id: &str, username: &str, uuid: &str, show_logs_separate: bool, wi
     fs::write(&args_file, &args_content)?;
 
     if show_logs_separate {
-        let mut cmd = Command::new("konsole");
-        cmd.arg("-e").arg(&java).arg(format!("@{}", args_file.to_string_lossy()));
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = Command::new("cmd");
+            c.args(["/c", "start", "MCShell Log", &java, &format!("@{}", args_file.to_string_lossy())]);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = Command::new("konsole");
+            c.arg("-e").arg(&java).arg(format!("@{}", args_file.to_string_lossy()));
+            c
+        };
         cmd.current_dir(paths::game_dir());
         let mut child = cmd.spawn()?;
         crate::stats::session_start();
