@@ -1,35 +1,51 @@
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Stream;
+#[cfg(windows)]
+use std::fs::File as Stream;
+
 use serde_json::json;
 
-// Вставь сюда Application ID из Discord Developer Portal
 const APP_ID: &str = "1554822011484643498";
 
-static CONN: Mutex<Option<UnixStream>> = Mutex::new(None);
+static CONN: Mutex<Option<Stream>> = Mutex::new(None);
 static START: AtomicU64 = AtomicU64::new(0);
 
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn connect() -> Option<UnixStream> {
-    let base = std::env::var("XDG_RUNTIME_DIR")
-        .or_else(|_| std::env::var("TMPDIR"))
-        .unwrap_or_else(|_| "/tmp".to_string());
-    // обычный Discord, flatpak и snap
-    let dirs = [
-        base.clone(),
-        format!("{base}/app/com.discordapp.Discord"),
-        format!("{base}/snap.discord"),
-    ];
-    for dir in dirs {
+fn connect() -> Option<Stream> {
+    #[cfg(unix)]
+    {
+        let base = std::env::var("XDG_RUNTIME_DIR")
+            .or_else(|_| std::env::var("TMPDIR"))
+            .unwrap_or_else(|_| "/tmp".to_string());
+        let dirs = [
+            base.clone(),
+            format!("{base}/app/com.discordapp.Discord"),
+            format!("{base}/snap.discord"),
+        ];
+        for dir in dirs {
+            for i in 0..10 {
+                if let Ok(s) = Stream::connect(format!("{dir}/discord-ipc-{i}")) {
+                    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+                    let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
+                    return Some(s);
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
         for i in 0..10 {
-            if let Ok(s) = UnixStream::connect(format!("{dir}/discord-ipc-{i}")) {
-                return Some(s);
+            let path = format!(r"\\?\pipe\discord-ipc-{i}");
+            if let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+                return Some(f);
             }
         }
     }
@@ -48,7 +64,7 @@ fn log(msg: &str) {
     }
 }
 
-fn send(s: &mut UnixStream, op: u32, payload: &str) -> std::io::Result<()> {
+fn send(s: &mut Stream, op: u32, payload: &str) -> std::io::Result<()> {
     let mut buf = Vec::with_capacity(8 + payload.len());
     buf.extend_from_slice(&op.to_le_bytes());
     buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -56,7 +72,7 @@ fn send(s: &mut UnixStream, op: u32, payload: &str) -> std::io::Result<()> {
     s.write_all(&buf)
 }
 
-fn recv(s: &mut UnixStream) -> std::io::Result<String> {
+fn recv(s: &mut Stream) -> std::io::Result<String> {
     let mut head = [0u8; 8];
     s.read_exact(&mut head)?;
     let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
