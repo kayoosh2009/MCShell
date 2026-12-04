@@ -2,3 +2,5 @@
 /AppDir
 *.AppImage
 Cargo.lock
+icon.ico
+MCShell.exe
