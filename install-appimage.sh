@@ -48,5 +48,11 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 fi
 
+if command -v kbuildsycoca6 >/dev/null 2>&1; then
+    kbuildsycoca6 >/dev/null 2>&1 || true
+elif command -v kbuildsycoca5 >/dev/null 2>&1; then
+    kbuildsycoca5 >/dev/null 2>&1 || true
+fi
+
 echo "==> Готово! MCShell должен появиться в меню приложений."
 echo "Если не появился сразу — перелогинься или перезапусти плазмоид меню."
