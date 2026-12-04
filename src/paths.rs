@@ -1,6 +1,12 @@
 use std::path::PathBuf;
 
 pub fn data_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            return PathBuf::from(appdata).join(".mcshell");
+        }
+    }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
     PathBuf::from(home).join(".local/share/mcshell")
 }
@@ -58,6 +64,12 @@ pub fn saves_dir() -> PathBuf {
 }
 
 pub fn home_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(userprofile) = std::env::var("USERPROFILE") {
+            return PathBuf::from(userprofile);
+        }
+    }
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string()))
 }
 
