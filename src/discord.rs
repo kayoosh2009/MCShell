@@ -95,8 +95,6 @@ pub fn init() {
         return;
     };
     log("socket connected");
-    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
 
     let hello = json!({ "v": 1, "client_id": APP_ID }).to_string();
     if let Err(e) = send(&mut s, 0, &hello) {
