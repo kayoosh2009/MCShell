@@ -99,6 +99,8 @@ fn handle_connection(mut stream: TcpStream, username: &str, uuid: &str, port: u1
     if path.starts_with("/skin.png") {
         let bytes = std::fs::read(paths::skin_file()).unwrap_or_default();
         write_response(&mut stream, "image/png", &bytes)?;
+    } else if path.contains("/session/minecraft/join") {
+        write_empty(&mut stream, "204 No Content")?;
     } else if path.contains("/session/minecraft/hasJoined") || path.contains("/profile/") {
         let body = profile_json(username, uuid, port);
         write_response(&mut stream, "application/json", body.as_bytes())?;
@@ -124,6 +126,12 @@ fn profile_json(username: &str, uuid: &str, port: u16) -> String {
     format!(
         r#"{{"id":"{plain_uuid}","name":"{username}","properties":[{{"name":"textures","value":"{texture_b64}","signature":"{signature}"}}]}}"#
     )
+}
+
+fn write_empty(stream: &mut TcpStream, status: &str) -> Result<()> {
+    let header = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    stream.write_all(header.as_bytes())?;
+    Ok(())
 }
 
 fn write_response(stream: &mut TcpStream, content_type: &str, body: &[u8]) -> Result<()> {
