@@ -186,12 +186,12 @@ fn card_container<'a>(
         .into()
 }
 
-// Active tab views: Top split (Updates & Stats) + Full-width bottom social bar
+// Active tab views: Left full-height Changelog + Right column (Stats top, Socials bottom)
 pub fn view_home<'a>(
     info: &'a VersionInfo,
     stats: &'a LauncherStats,
 ) -> Element<'a, Message> {
-    // 1. Updates card (Left side)
+    // 1. Updates card (Left column, full height)
     let mut notes_column = column![
         text(format!("Changelog: v{} - {}", info.version, info.title)).size(15),
         horizontal_space(),
@@ -203,7 +203,7 @@ pub fn view_home<'a>(
     }
     let updates_card = card_container(scrollable(notes_column), Length::Fill);
 
-    // 2. Launcher statistics card (Right side)
+    // 2. Statistics card (Right column, top half)
     let stat_row = |label: &'static str, val: String| {
         row![
             text(label).size(12).width(Length::Fixed(140.0)),
@@ -223,26 +223,19 @@ pub fn view_home<'a>(
             stat_row("Database:", format!("{} KB", stats.db_size_kb)),
         ]
         .spacing(5),
-        Length::Fill,
+        Length::FillPortion(1),
     );
 
-    let top_area = row![
-        container(updates_card).width(Length::FillPortion(1)).height(Length::Fill),
-        container(stats_card).width(Length::FillPortion(1)).height(Length::Fill),
-    ]
-    .spacing(12)
-    .width(Length::Fill)
-    .height(Length::Fill);
-
-    // 3. Full-width horizontal social bar evenly distributed
+    // 3. Social networks card (Right column, bottom half under stats)
     let make_social_btn = |icon_path: &'static str, url: &'static str| {
         button(
-            container(image(icon_path).width(20).height(20))
-                .center(Length::Fill),
+            container(image(icon_path).width(26).height(26))
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
         )
         .width(Length::Fill)
+        .height(Length::Fill)
         .style(outline_button_style(false))
-        .padding(8)
         .on_press(Message::OpenUrl(url.to_string()))
     };
 
@@ -252,15 +245,25 @@ pub fn view_home<'a>(
         make_social_btn("assets/icons/telegram.png", "https://t.me/kayoosh_channel"),
         make_social_btn("assets/icons/github.png", "https://github.com/kayoosh2009/MCShell"),
     ]
-    .spacing(10)
+    .spacing(8)
     .width(Length::Fill)
-    .align_y(Alignment::Center);
+    .height(Length::Fill);
 
-    let links_card = card_container(links_row, Length::Shrink);
+    let socials_card = card_container(links_row, Length::FillPortion(1));
 
-    column![
-        top_area,
-        links_card,
+    // Right side column: Stats on top, Socials on the bottom
+    let right_column = column![
+        stats_card,
+        socials_card,
+    ]
+    .spacing(12)
+    .width(Length::FillPortion(1))
+    .height(Length::Fill);
+
+    // Master 2-column layout
+    row![
+        container(updates_card).width(Length::FillPortion(1)).height(Length::Fill),
+        right_column,
     ]
     .spacing(12)
     .padding(14)
