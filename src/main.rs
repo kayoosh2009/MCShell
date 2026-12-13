@@ -1,8 +1,10 @@
 mod system;
+mod ui;
 
-use iced::widget::{button, column, container, row, text};
-use iced::{Alignment, Element, Length, Task, Theme};
+use iced::widget::{column, container, horizontal_rule, row};
+use iced::{Element, Length, Task, Theme};
 use system::SystemContext;
+use ui::Tab;
 
 pub fn main() -> iced::Result {
     iced::application("MCShell Launcher", MCShell::update, MCShell::view)
@@ -11,20 +13,17 @@ pub fn main() -> iced::Result {
 }
 
 #[derive(Debug, Clone)]
-pub enum Page {
-    Home,
-    Settings,
-}
-
-#[derive(Debug, Clone)]
 pub enum Message {
-    Navigate(Page),
+    TabSelected(Tab),
+    UsernameChanged(String),
     LaunchClicked,
 }
 
 pub struct MCShell {
     system: SystemContext,
-    current_page: Page,
+    current_tab: Tab,
+    username: String,
+    selected_version: String,
     status_text: String,
 }
 
@@ -32,22 +31,32 @@ impl Default for MCShell {
     fn default() -> Self {
         Self {
             system: SystemContext::detect(),
-            current_page: Page::Home,
-            status_text: "Готов к запуску (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧".to_string(),
+            current_tab: Tab::Play,
+            username: "Steve".to_string(),
+            selected_version: "1.20.4".to_string(),
+            status_text: "Ready to launch! (b ᵔ▽ᵔ)b".to_string(),
         }
     }
 }
 
 impl MCShell {
-    // Central logic dispatcher
+    // Central event router
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Navigate(page) => {
-                self.current_page = page;
+            Message::TabSelected(tab) => {
+                self.current_tab = tab;
+                Task::none()
+            }
+            Message::UsernameChanged(new_name) => {
+                self.username = new_name;
                 Task::none()
             }
             Message::LaunchClicked => {
-                self.status_text = format!("Launching on {}...", self.system.os_name);
+                if self.username.trim().is_empty() {
+                    self.status_text = "Error: username cannot be empty! (x_x)".to_string();
+                } else {
+                    self.status_text = format!("Launching {} on {}...", self.username, self.system.os_name);
+                }
                 Task::none()
             }
         }
@@ -57,57 +66,33 @@ impl MCShell {
         Theme::Dark
     }
 
-    // Central UI renderer
+    // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<Message> {
-        let nav_bar = row![
-            button("Главная").on_press(Message::Navigate(Page::Home)),
-            button("Настройки").on_press(Message::Navigate(Page::Settings)),
-        ]
-        .spacing(10);
-
-        let content: Element<Message> = match self.current_page {
-            Page::Home => self.view_home(),
-            Page::Settings => self.view_settings(),
+        let content: Element<Message> = match self.current_tab {
+            Tab::Play => ui::view_play(),
+            Tab::Versions => ui::view_versions(),
+            Tab::Settings => ui::view_settings(&self.system),
         };
 
-        container(
-            column![nav_bar, content]
-                .spacing(20)
-                .padding(20)
-                .width(Length::Fill)
-                .align_x(Alignment::Center),
-        )
+        let body = row![
+            ui::sidebar(self.current_tab),
+            container(content).width(Length::Fill).height(Length::Fill)
+        ]
+        .height(Length::Fill);
+
+        let bottom = ui::bottom_bar(
+            &self.username,
+            &self.selected_version,
+            &self.status_text,
+        );
+
+        column![
+            body,
+            horizontal_rule(1),
+            bottom
+        ]
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
-    }
-
-    fn view_home(&self) -> Element<Message> {
-        column![
-            text("MCShell").size(32),
-            text(format!("Система: {}", self.system.os_name)).size(16),
-            text(format!("Статус: {}", self.status_text)).size(14),
-            button("Играть").on_press(Message::LaunchClicked).padding(12),
-        ]
-        .spacing(15)
-        .align_x(Alignment::Center)
-        .into()
-    }
-
-    fn view_settings(&self) -> Element<Message> {
-        column![
-            text("Настройки лаунчера").size(24),
-            text(format!(
-                "Путь к .minecraft: {}",
-                self.system.minecraft_dir.display()
-            )),
-            text(format!(
-                "Разделитель Classpath: '{}'",
-                self.system.classpath_separator()
-            )),
-        ]
-        .spacing(15)
-        .align_x(Alignment::Start)
         .into()
     }
 }
