@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "title": "Initial Release",
+  "notes": [
+    "Cross-platform core for Linux and Windows",
+    "Monochrome minimalist interface",
+    "Adaptive OS detection engine"
+  ]
+}
