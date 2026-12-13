@@ -17,10 +17,13 @@ pub fn main() -> iced::Result {
         .run()
 }
 
+use std::time::SystemTime;
+
 #[derive(Debug, Clone)]
 pub enum Message {
     TabSelected(Tab),
     UsernameChanged(String),
+    VersionSelected(String),
     LaunchClicked,
     CheckUpdateClicked,
     Tick,
@@ -31,6 +34,7 @@ pub struct MCShell {
     current_tab: Tab,
     username: String,
     selected_version: String,
+    installed_versions: Vec<String>,
     status_text: String,
     version_info: VersionInfo,
     stats: LauncherStats,
@@ -40,11 +44,23 @@ pub struct MCShell {
 
 impl Default for MCShell {
     fn default() -> Self {
+        // Generate pseudo-random guest player tag
+        let random_id = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| (d.as_millis() % 9000 + 1000) as u32)
+            .unwrap_or(1337);
+
         Self {
             system: SystemContext::detect(),
             current_tab: Tab::Home,
-            username: "Steve".to_string(),
+            username: format!("Player_{}", random_id),
             selected_version: "1.20.4".to_string(),
+            installed_versions: vec![
+                "1.20.4".to_string(),
+                "1.20.1".to_string(),
+                "1.16.5".to_string(),
+                "1.12.2".to_string(),
+            ],
             status_text: "Ready".to_string(),
             version_info: stats::load_version_info(),
             stats: LauncherStats::collect(),
@@ -75,12 +91,17 @@ impl MCShell {
                 self.username = new_name;
                 Task::none()
             }
+            Message::VersionSelected(version) => {
+                self.selected_version = version.clone();
+                self.logs.push(format!("[CONFIG] Selected version -> {}", version));
+                Task::none()
+            }
             Message::LaunchClicked => {
                 if self.username.trim().is_empty() {
                     self.status_text = "Error: username is required".to_string();
                 } else {
                     self.status_text = format!("Launching as {}...", self.username);
-                    self.logs.push(format!("[EXEC] Launch dispatch -> {}", self.username));
+                    self.logs.push(format!("[EXEC] Launch dispatch -> {} ({})", self.username, self.selected_version));
                 }
                 Task::none()
             }
@@ -128,8 +149,8 @@ impl MCShell {
 
         let bottom = ui::bottom_bar(
             &self.username,
-            &self.selected_version,
-            &self.status_text,
+            Some(self.selected_version.clone()),
+            &self.installed_versions,
         );
 
         container(
