@@ -226,34 +226,29 @@ pub fn view_home<'a>(
         Length::Fill,
     );
 
-    // 3. Frameless square social buttons (50x50 px) directly at the bottom
+    // 3. Flush square social tiles aligned to the exact width of the statistics card
     let make_social_btn = |icon_path: &'static str, url: &'static str| {
         button(
-            container(image(icon_path).width(24).height(24))
+            container(image(icon_path).width(30).height(30))
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         )
-        .width(Length::Fixed(50.0))
-        .height(Length::Fixed(50.0))
+        .width(Length::Fill)
+        .height(Length::Fixed(85.0))
         .style(outline_button_style(false))
         .on_press(Message::OpenUrl(url.to_string()))
     };
 
     let links_row = row![
-        horizontal_space(),
         make_social_btn("assets/icons/linkedin.png", "https://www.linkedin.com/in/kai-klimenko/"),
-        horizontal_space(),
         make_social_btn("assets/icons/discord.png", "https://discord.gg/huq6EsxEH6"),
-        horizontal_space(),
         make_social_btn("assets/icons/telegram.png", "https://t.me/kayoosh_channel"),
-        horizontal_space(),
         make_social_btn("assets/icons/github.png", "https://github.com/kayoosh2009/MCShell"),
-        horizontal_space(),
     ]
-    .width(Length::Fill)
-    .align_y(Alignment::Center);
+    .spacing(6)
+    .width(Length::Fill);
 
-    // Right column: Stats expand on top, 4 freestanding square buttons at the bottom
+    // Right column: Stats expand on top, 4 flush square tiles at the bottom
     let right_column = column![
         stats_card,
         links_row,
