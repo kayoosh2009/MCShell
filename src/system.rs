@@ -52,4 +52,25 @@ impl SystemContext {
             _ => ":",
         }
     }
+
+    // Discover installed Minecraft versions inside .minecraft/versions
+    pub fn scan_installed_versions(&self) -> Vec<String> {
+        let versions_dir = self.minecraft_dir.join("versions");
+        let mut versions = Vec::new();
+
+        if let Ok(entries) = std::fs::read_dir(versions_dir) {
+            for entry in entries.flatten() {
+                if let Ok(file_type) = entry.file_type() {
+                    if file_type.is_dir() {
+                        if let Some(name) = entry.file_name().to_str() {
+                            versions.push(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        versions.sort_by(|a, b| b.cmp(a));
+        versions
+    }
 }

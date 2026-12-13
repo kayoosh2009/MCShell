@@ -32,20 +32,27 @@ pub fn outline_button_style(is_active: bool) -> impl Fn(&Theme, button::Status) 
     }
 }
 
-// Outlined text input style
-pub fn outline_input_style(_theme: &Theme, status: text_input::Status) -> text_input::Style {
-    let border_color = match status {
-        text_input::Status::Focused => Color::WHITE,
-        _ => Color::from_rgb(0.4, 0.4, 0.4),
-    };
+// Framed input container helper that hosts leading icons inside
+fn input_frame<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    container(content)
+        .padding([4, 10])
+        .style(|_theme| container::Style {
+            background: Some(Color::BLACK.into()),
+            border: Border {
+                color: Color::from_rgb(0.4, 0.4, 0.4),
+                width: 1.0,
+                radius: 2.0.into(),
+            },
+            ..Default::default()
+        })
+        .into()
+}
 
+// Seamless transparent text input style for use inside input_frame
+pub fn transparent_input_style(_theme: &Theme, _status: text_input::Status) -> text_input::Style {
     text_input::Style {
-        background: Color::BLACK.into(),
-        border: Border {
-            color: border_color,
-            width: 1.0,
-            radius: 2.0.into(),
-        },
+        background: Color::TRANSPARENT.into(),
+        border: Border::default(),
         icon: Color::WHITE,
         placeholder: Color::from_rgb(0.4, 0.4, 0.4),
         value: Color::WHITE,
@@ -53,23 +60,14 @@ pub fn outline_input_style(_theme: &Theme, status: text_input::Status) -> text_i
     }
 }
 
-// Outlined pick list dropdown style
-pub fn outline_pick_list_style(_theme: &Theme, status: pick_list::Status) -> pick_list::Style {
-    let border_color = match status {
-        pick_list::Status::Opened | pick_list::Status::Hovered => Color::WHITE,
-        _ => Color::from_rgb(0.4, 0.4, 0.4),
-    };
-
+// Seamless transparent pick list style for use inside input_frame
+pub fn transparent_pick_list_style(_theme: &Theme, _status: pick_list::Status) -> pick_list::Style {
     pick_list::Style {
         text_color: Color::WHITE,
         placeholder_color: Color::from_rgb(0.4, 0.4, 0.4),
         handle_color: Color::WHITE,
-        background: Color::BLACK.into(),
-        border: Border {
-            color: border_color,
-            width: 1.0,
-            radius: 2.0.into(),
-        },
+        background: Color::TRANSPARENT.into(),
+        border: Border::default(),
     }
 }
 
@@ -108,31 +106,36 @@ pub fn bottom_bar<'a>(
     selected_version: Option<String>,
     installed_versions: &'a [String],
 ) -> Element<'a, Message> {
-    // Nickname input with user icon
-    let user_field = row![
-        image("assets/icons/name.png").width(18).height(18),
-        text_input("Username", username)
-            .on_input(Message::UsernameChanged)
-            .style(outline_input_style)
-            .padding([6, 10])
-            .width(Length::Fixed(160.0)),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
+    // Nickname field with embedded leading icon inside the border
+    let user_field = input_frame(
+        row![
+            image("assets/icons/name.png").width(16).height(16),
+            text_input("Username", username)
+                .on_input(Message::UsernameChanged)
+                .style(transparent_input_style)
+                .padding([4, 6])
+                .width(Length::Fixed(150.0)),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    );
 
-    // Version dropdown with version icon
-    let version_field = row![
-        image("assets/icons/version.png").width(18).height(18),
-        pick_list(
-            installed_versions,
-            selected_version,
-            Message::VersionSelected,
-        )
-        .style(outline_pick_list_style)
-        .padding([6, 12]),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
+    // Version picker with embedded icon inside the border
+    let version_field = input_frame(
+        row![
+            image("assets/icons/version.png").width(16).height(16),
+            pick_list(
+                installed_versions,
+                selected_version,
+                Message::VersionSelected,
+            )
+            .placeholder("Select version...")
+            .style(transparent_pick_list_style)
+            .padding([4, 6]),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    );
 
     // Far-corner launch button with run icon
     let launch_btn = button(
@@ -145,7 +148,7 @@ pub fn bottom_bar<'a>(
     )
     .style(outline_button_style(false))
     .on_press(Message::LaunchClicked)
-    .padding([8, 22]);
+    .padding([8, 24]);
 
     row![
         user_field,
@@ -183,11 +186,10 @@ fn card_container<'a>(
         .into()
 }
 
-// Active tab views: split layout (Left: Updates full height, Right: Stats + Live monitor)
+// Active tab views: split layout (Left: Updates full height, Right: Stats + Social links)
 pub fn view_home<'a>(
     info: &'a VersionInfo,
     stats: &'a LauncherStats,
-    logs: &'a [String],
 ) -> Element<'a, Message> {
     // 1. Updates card (Left column)
     let mut notes_column = column![
@@ -224,21 +226,35 @@ pub fn view_home<'a>(
         Length::FillPortion(1),
     );
 
-    // 3. Live monitor / crawling logs card (Right bottom)
-    let mut log_items = column![
-        text("Integrity Monitor & Stream").size(14),
-        text(format!("SHA-256: {}...", &stats.binary_hash[..stats.binary_hash.len().min(16)])).size(11),
+    // 3. Community and social links card (Right bottom)
+    let make_social_btn = |icon_path: &'static str, url: &'static str| {
+        button(image(icon_path).width(24).height(24))
+            .style(outline_button_style(false))
+            .padding(10)
+            .on_press(Message::OpenUrl(url.to_string()))
+    };
+
+    let links_row = row![
+        make_social_btn("assets/icons/linkedin.png", "https://www.linkedin.com/in/kai-klimenko/"),
+        make_social_btn("assets/icons/discord.png", "https://discord.gg/huq6EsxEH6"),
+        make_social_btn("assets/icons/telegram.png", "https://t.me/kayoosh_channel"),
+        make_social_btn("assets/icons/github.png", "https://github.com/kayoosh2009/MCShell"),
     ]
-    .spacing(4);
+    .spacing(12)
+    .align_y(Alignment::Center);
 
-    for entry in logs {
-        log_items = log_items.push(text(entry).size(11));
-    }
+    let links_card = card_container(
+        column![
+            text("Community & Links").size(15),
+            horizontal_space(),
+            links_row,
+        ]
+        .spacing(14),
+        Length::FillPortion(1),
+    );
 
-    let logs_card = card_container(scrollable(log_items), Length::FillPortion(1));
-
-    // Right side column containing top stats and bottom logs
-    let right_column = column![stats_card, logs_card]
+    // Right side column
+    let right_column = column![stats_card, links_card]
         .spacing(12)
         .width(Length::FillPortion(1))
         .height(Length::Fill);
