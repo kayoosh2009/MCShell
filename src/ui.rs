@@ -1,39 +1,78 @@
 use iced::widget::{button, column, container, row, text, text_input, horizontal_space};
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
 use crate::system::SystemContext;
 use crate::Message;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Play,
+    Main,
     Versions,
     Settings,
+}
+
+// Outlined button style for monochrome look
+pub fn outline_button_style(is_active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let border_color = if is_active || matches!(status, button::Status::Hovered) {
+            Color::WHITE
+        } else {
+            Color::from_rgb(0.4, 0.4, 0.4)
+        };
+
+        button::Style {
+            background: Some(Color::BLACK.into()),
+            text_color: Color::WHITE,
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: 2.0.into(),
+            },
+            shadow: Shadow::default(),
+        }
+    }
+}
+
+// Outlined text input style
+pub fn outline_input_style(_theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let border_color = match status {
+        text_input::Status::Focused => Color::WHITE,
+        _ => Color::from_rgb(0.4, 0.4, 0.4),
+    };
+
+    text_input::Style {
+        background: Color::BLACK.into(),
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        icon: Color::WHITE,
+        placeholder: Color::from_rgb(0.4, 0.4, 0.4),
+        value: Color::WHITE,
+        selection: Color::from_rgb(0.2, 0.2, 0.2),
+    }
 }
 
 // Left navigation sidebar
 pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
     let make_tab_btn = |label: &'static str, tab: Tab| {
-        let btn = button(text(label).size(15))
+        let is_active = tab == current_tab;
+        button(text(label).size(14))
             .width(Length::Fill)
-            .padding(10);
-
-        if tab == current_tab {
-            btn // Selected tab style
-        } else {
-            btn
-        }
-        .on_press(Message::TabSelected(tab))
+            .padding([8, 12])
+            .style(outline_button_style(is_active))
+            .on_press(Message::TabSelected(tab))
     };
 
     column![
-        text("MCShell").size(24),
+        text("MCSHELL").size(20),
         horizontal_space(),
-        make_tab_btn(" Play", Tab::Play),
-        make_tab_btn(" Versions", Tab::Versions),
-        make_tab_btn(" Settings", Tab::Settings),
+        make_tab_btn("Main", Tab::Main),
+        make_tab_btn("Versions", Tab::Versions),
+        make_tab_btn("Settings", Tab::Settings),
     ]
-    .spacing(12)
-    .width(Length::Fixed(160.0))
+    .spacing(10)
+    .width(Length::Fixed(140.0))
     .padding(15)
     .into()
 }
@@ -44,24 +83,34 @@ pub fn bottom_bar<'a>(
     selected_version: &'a str,
     status: &'a str,
 ) -> Element<'a, Message> {
-    let username_input = text_input("Nickname...", username)
+    let username_input = text_input("Username", username)
         .on_input(Message::UsernameChanged)
+        .style(outline_input_style)
         .padding(8)
         .width(Length::Fixed(180.0));
 
     let version_badge = container(
-        text(format!("Version: {}", selected_version)).size(14)
+        text(format!("Version: {}", selected_version)).size(13)
     )
-    .padding(8);
+    .style(|_theme| container::Style {
+        border: Border {
+            color: Color::from_rgb(0.4, 0.4, 0.4),
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        ..Default::default()
+    })
+    .padding([8, 12]);
 
-    let launch_btn = button(text("PLAY").size(18))
+    let launch_btn = button(text("LAUNCH").size(14))
+        .style(outline_button_style(false))
         .on_press(Message::LaunchClicked)
-        .padding([10, 28]);
+        .padding([8, 24]);
 
-    let status_info = text(status).size(13);
+    let status_info = text(status).size(12);
 
     row![
-        column![username_input, status_info].spacing(5),
+        column![username_input, status_info].spacing(4),
         horizontal_space(),
         version_badge,
         launch_btn,
@@ -73,13 +122,13 @@ pub fn bottom_bar<'a>(
 }
 
 // Active tab views
-pub fn view_play<'a>() -> Element<'a, Message> {
+pub fn view_main<'a>() -> Element<'a, Message> {
     container(
         column![
-            text("Welcome to MCShell!").size(26),
-            text("Ready to dive into the blocky world? Enter a nickname and hit Play.").size(14),
+            text("MCShell").size(28),
+            text("Ready").size(14),
         ]
-        .spacing(10)
+        .spacing(8)
         .align_x(Alignment::Center),
     )
     .center(Length::Fill)
@@ -89,10 +138,9 @@ pub fn view_play<'a>() -> Element<'a, Message> {
 pub fn view_versions<'a>() -> Element<'a, Message> {
     container(
         column![
-            text("Version Manager").size(22),
-            text("Mojang releases and snapshots will appear here soon.").size(14),
+            text("Versions").size(20),
         ]
-        .spacing(10),
+        .spacing(8),
     )
     .padding(20)
     .into()
@@ -101,12 +149,12 @@ pub fn view_versions<'a>() -> Element<'a, Message> {
 pub fn view_settings<'a>(system: &'a SystemContext) -> Element<'a, Message> {
     container(
         column![
-            text("System Settings").size(22),
-            text(format!("Platform: {}", system.os_name)).size(14),
-            text(format!("Game Directory: {}", system.minecraft_dir.display())).size(14),
-            text(format!("Classpath Separator: '{}'", system.classpath_separator())).size(14),
+            text("Settings").size(20),
+            text(format!("OS: {}", system.os_name)).size(13),
+            text(format!("Directory: {}", system.minecraft_dir.display())).size(13),
+            text(format!("Classpath separator: '{}'", system.classpath_separator())).size(13),
         ]
-        .spacing(12),
+        .spacing(10),
     )
     .padding(20)
     .into()

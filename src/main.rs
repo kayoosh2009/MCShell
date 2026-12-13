@@ -31,10 +31,10 @@ impl Default for MCShell {
     fn default() -> Self {
         Self {
             system: SystemContext::detect(),
-            current_tab: Tab::Play,
+            current_tab: Tab::Main,
             username: "Steve".to_string(),
             selected_version: "1.20.4".to_string(),
-            status_text: "Ready to launch! (b ᵔ▽ᵔ)b".to_string(),
+            status_text: "Ready".to_string(),
         }
     }
 }
@@ -53,9 +53,9 @@ impl MCShell {
             }
             Message::LaunchClicked => {
                 if self.username.trim().is_empty() {
-                    self.status_text = "Error: username cannot be empty! (x_x)".to_string();
+                    self.status_text = "Error: username is required".to_string();
                 } else {
-                    self.status_text = format!("Launching {} on {}...", self.username, self.system.os_name);
+                    self.status_text = format!("Launching as {}...", self.username);
                 }
                 Task::none()
             }
@@ -69,7 +69,7 @@ impl MCShell {
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<Message> {
         let content: Element<Message> = match self.current_tab {
-            Tab::Play => ui::view_play(),
+            Tab::Main => ui::view_main(),
             Tab::Versions => ui::view_versions(),
             Tab::Settings => ui::view_settings(&self.system),
         };
@@ -86,11 +86,20 @@ impl MCShell {
             &self.status_text,
         );
 
-        column![
-            body,
-            horizontal_rule(1),
-            bottom
-        ]
+        container(
+            column![
+                body,
+                horizontal_rule(1),
+                bottom
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill),
+        )
+        .style(|_theme| container::Style {
+            background: Some(iced::Color::BLACK.into()),
+            text_color: Some(iced::Color::WHITE),
+            ..Default::default()
+        })
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
