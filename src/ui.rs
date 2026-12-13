@@ -1,13 +1,13 @@
-use iced::widget::{button, column, container, row, text, text_input, horizontal_space};
+use iced::widget::{button, column, container, image, row, text, text_input, horizontal_space};
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
 use crate::system::SystemContext;
 use crate::Message;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
-    Main,
+    Home,
     Versions,
-    Settings,
+    OsInfo,
 }
 
 // Outlined button style for monochrome look
@@ -55,9 +55,16 @@ pub fn outline_input_style(_theme: &Theme, status: text_input::Status) -> text_i
 
 // Left navigation sidebar
 pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
-    let make_tab_btn = |label: &'static str, tab: Tab| {
+    let make_tab_btn = |label: &'static str, tab: Tab, icon_path: &'static str| {
         let is_active = tab == current_tab;
-        button(text(label).size(14))
+        let content = row![
+            image(icon_path).width(16).height(16),
+            text(label).size(13),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center);
+
+        button(content)
             .width(Length::Fill)
             .padding([8, 12])
             .style(outline_button_style(is_active))
@@ -65,14 +72,12 @@ pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
     };
 
     column![
-        text("MCSHELL").size(20),
-        horizontal_space(),
-        make_tab_btn("Main", Tab::Main),
-        make_tab_btn("Versions", Tab::Versions),
-        make_tab_btn("Settings", Tab::Settings),
+        make_tab_btn("Home", Tab::Home, "assets/icons/home.png"),
+        make_tab_btn("Versions", Tab::Versions, "assets/icons/version.png"),
+        make_tab_btn("OS Info", Tab::OsInfo, "assets/icons/info.png"),
     ]
     .spacing(10)
-    .width(Length::Fixed(140.0))
+    .width(Length::Fixed(150.0))
     .padding(15)
     .into()
 }
@@ -122,10 +127,9 @@ pub fn bottom_bar<'a>(
 }
 
 // Active tab views
-pub fn view_main<'a>() -> Element<'a, Message> {
+pub fn view_home<'a>() -> Element<'a, Message> {
     container(
         column![
-            text("MCShell").size(28),
             text("Ready").size(14),
         ]
         .spacing(8)
@@ -146,15 +150,23 @@ pub fn view_versions<'a>() -> Element<'a, Message> {
     .into()
 }
 
-pub fn view_settings<'a>(system: &'a SystemContext) -> Element<'a, Message> {
+pub fn view_os_info<'a>(system: &'a SystemContext) -> Element<'a, Message> {
+    let update_button = button(text("Check for Updates").size(13))
+        .style(outline_button_style(false))
+        .padding([6, 16])
+        .on_press(Message::CheckUpdateClicked);
+
     container(
         column![
-            text("Settings").size(20),
+            text("OS Info").size(20),
+            text(format!("Launcher Version: {}", env!("CARGO_PKG_VERSION"))).size(13),
             text(format!("OS: {}", system.os_name)).size(13),
             text(format!("Directory: {}", system.minecraft_dir.display())).size(13),
-            text(format!("Classpath separator: '{}'", system.classpath_separator())).size(13),
+            text(format!("Classpath Separator: '{}'", system.classpath_separator())).size(13),
+            horizontal_space(),
+            update_button,
         ]
-        .spacing(10),
+        .spacing(12),
     )
     .padding(20)
     .into()

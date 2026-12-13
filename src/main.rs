@@ -17,6 +17,7 @@ pub enum Message {
     TabSelected(Tab),
     UsernameChanged(String),
     LaunchClicked,
+    CheckUpdateClicked,
 }
 
 pub struct MCShell {
@@ -31,7 +32,7 @@ impl Default for MCShell {
     fn default() -> Self {
         Self {
             system: SystemContext::detect(),
-            current_tab: Tab::Main,
+            current_tab: Tab::Home,
             username: "Steve".to_string(),
             selected_version: "1.20.4".to_string(),
             status_text: "Ready".to_string(),
@@ -59,6 +60,10 @@ impl MCShell {
                 }
                 Task::none()
             }
+            Message::CheckUpdateClicked => {
+                self.status_text = "Checking for updates...".to_string();
+                Task::none()
+            }
         }
     }
 
@@ -69,9 +74,9 @@ impl MCShell {
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<Message> {
         let content: Element<Message> = match self.current_tab {
-            Tab::Main => ui::view_main(),
+            Tab::Home => ui::view_home(),
             Tab::Versions => ui::view_versions(),
-            Tab::Settings => ui::view_settings(&self.system),
+            Tab::OsInfo => ui::view_os_info(&self.system),
         };
 
         let body = row![
