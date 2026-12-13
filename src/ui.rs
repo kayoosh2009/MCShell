@@ -226,15 +226,15 @@ pub fn view_home<'a>(
         Length::Fill,
     );
 
-    // 3. Compact square social buttons (48x48 px) evenly spaced at the bottom
+    // 3. Frameless square social buttons (50x50 px) directly at the bottom
     let make_social_btn = |icon_path: &'static str, url: &'static str| {
         button(
-            container(image(icon_path).width(22).height(22))
+            container(image(icon_path).width(24).height(24))
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         )
-        .width(Length::Fixed(48.0))
-        .height(Length::Fixed(48.0))
+        .width(Length::Fixed(50.0))
+        .height(Length::Fixed(50.0))
         .style(outline_button_style(false))
         .on_press(Message::OpenUrl(url.to_string()))
     };
@@ -253,12 +253,10 @@ pub fn view_home<'a>(
     .width(Length::Fill)
     .align_y(Alignment::Center);
 
-    let socials_card = card_container(links_row, Length::Shrink);
-
-    // Right column: Big stats on top, compact squares at the bottom
+    // Right column: Stats expand on top, 4 freestanding square buttons at the bottom
     let right_column = column![
         stats_card,
-        socials_card,
+        links_row,
     ]
     .spacing(12)
     .width(Length::FillPortion(1))
