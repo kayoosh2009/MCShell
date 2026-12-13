@@ -129,11 +129,15 @@ pub fn bottom_bar<'a>(
 use crate::stats::{LauncherStats, VersionInfo};
 use iced::widget::scrollable;
 
-// Card container helper with crisp white border
-fn card_container<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+// Card container helper with custom sizing and crisp outline
+fn card_container<'a>(
+    content: impl Into<Element<'a, Message>>,
+    height: Length,
+) -> Element<'a, Message> {
     container(content)
-        .padding(16)
+        .padding(14)
         .width(Length::Fill)
+        .height(height)
         .style(|_theme| container::Style {
             background: Some(Color::BLACK.into()),
             border: Border {
@@ -146,56 +150,75 @@ fn card_container<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, M
         .into()
 }
 
-// Active tab views
-pub fn view_home<'a>(info: &'a VersionInfo, stats: &'a LauncherStats) -> Element<'a, Message> {
-    // 1. Updates card
+// Active tab views: split layout (Left: Updates full height, Right: Stats + Live monitor)
+pub fn view_home<'a>(
+    info: &'a VersionInfo,
+    stats: &'a LauncherStats,
+    logs: &'a [String],
+) -> Element<'a, Message> {
+    // 1. Updates card (Left column)
     let mut notes_column = column![
-        text(format!("Update {} - {}", info.version, info.title)).size(15),
+        text(format!("Changelog: v{} - {}", info.version, info.title)).size(15),
+        horizontal_space(),
     ]
-    .spacing(6);
+    .spacing(8);
 
     for note in &info.notes {
         notes_column = notes_column.push(text(format!("• {}", note)).size(12));
     }
-    let updates_card = card_container(notes_column);
+    let updates_card = card_container(scrollable(notes_column), Length::Fill);
 
-    // 2. Launcher statistics card
+    // 2. Launcher statistics card (Right top)
     let stat_row = |label: &'static str, val: String| {
         row![
-            text(label).size(12).width(Length::Fixed(160.0)),
+            text(label).size(12).width(Length::Fixed(140.0)),
             text(val).size(12),
         ]
-        .spacing(8)
+        .spacing(6)
     };
 
     let stats_card = card_container(
         column![
-            text("Launcher Statistics").size(15),
-            stat_row("Launcher Version:", stats.version.clone()),
-            stat_row("Total Launches:", stats.launch_count.to_string()),
-            stat_row("Favorite Version:", stats.favorite_version.clone()),
+            text("Statistics").size(15),
+            stat_row("Version:", stats.version.clone()),
+            stat_row("Launches:", stats.launch_count.to_string()),
+            stat_row("Favorite:", stats.favorite_version.clone()),
             stat_row("Playtime:", format!("{:.1} hrs", stats.playtime_hours)),
             stat_row("Binary Size:", format!("{} KB", stats.binary_size_kb)),
-            stat_row("Database Size:", format!("{} KB", stats.db_size_kb)),
+            stat_row("Database:", format!("{} KB", stats.db_size_kb)),
         ]
-        .spacing(6),
+        .spacing(5),
+        Length::FillPortion(1),
     );
 
-    // 3. Binary hash integrity card
-    let hash_card = card_container(
-        column![
-            text("Integrity & Security").size(15),
-            text(format!("Binary SHA-256:\n{}", stats.binary_hash)).size(11),
-        ]
-        .spacing(6),
-    );
+    // 3. Live monitor / crawling logs card (Right bottom)
+    let mut log_items = column![
+        text("Integrity Monitor & Stream").size(14),
+        text(format!("SHA-256: {}...", &stats.binary_hash[..stats.binary_hash.len().min(16)])).size(11),
+    ]
+    .spacing(4);
 
-    scrollable(
-        column![updates_card, stats_card, hash_card]
-            .spacing(12)
-            .padding(20)
-            .width(Length::Fill),
-    )
+    for entry in logs {
+        log_items = log_items.push(text(entry).size(11));
+    }
+
+    let logs_card = card_container(scrollable(log_items), Length::FillPortion(1));
+
+    // Right side column containing top stats and bottom logs
+    let right_column = column![stats_card, logs_card]
+        .spacing(12)
+        .width(Length::FillPortion(1))
+        .height(Length::Fill);
+
+    // Main 2-column home view
+    row![
+        container(updates_card).width(Length::FillPortion(1)).height(Length::Fill),
+        right_column,
+    ]
+    .spacing(12)
+    .padding(14)
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
