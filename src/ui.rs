@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, image, row, text, text_input, horizontal_space};
+use iced::widget::{button, column, container, horizontal_space, image, pick_list, row, text, text_input};
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
 use crate::system::SystemContext;
 use crate::Message;
@@ -53,6 +53,26 @@ pub fn outline_input_style(_theme: &Theme, status: text_input::Status) -> text_i
     }
 }
 
+// Outlined pick list dropdown style
+pub fn outline_pick_list_style(_theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let border_color = match status {
+        pick_list::Status::Opened | pick_list::Status::Hovered => Color::WHITE,
+        _ => Color::from_rgb(0.4, 0.4, 0.4),
+    };
+
+    pick_list::Style {
+        text_color: Color::WHITE,
+        placeholder_color: Color::from_rgb(0.4, 0.4, 0.4),
+        handle_color: Color::WHITE,
+        background: Color::BLACK.into(),
+        border: Border {
+            color: border_color,
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+    }
+}
+
 // Left navigation sidebar
 pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
     let make_tab_btn = |label: &'static str, tab: Tab, icon_path: &'static str| {
@@ -85,43 +105,56 @@ pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
 // Bottom launch & player control bar
 pub fn bottom_bar<'a>(
     username: &'a str,
-    selected_version: &'a str,
-    status: &'a str,
+    selected_version: Option<String>,
+    installed_versions: &'a [String],
 ) -> Element<'a, Message> {
-    let username_input = text_input("Username", username)
-        .on_input(Message::UsernameChanged)
-        .style(outline_input_style)
-        .padding(8)
-        .width(Length::Fixed(180.0));
+    // Nickname input with user icon
+    let user_field = row![
+        image("assets/icons/name.png").width(18).height(18),
+        text_input("Username", username)
+            .on_input(Message::UsernameChanged)
+            .style(outline_input_style)
+            .padding([6, 10])
+            .width(Length::Fixed(160.0)),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center);
 
-    let version_badge = container(
-        text(format!("Version: {}", selected_version)).size(13)
+    // Version dropdown with version icon
+    let version_field = row![
+        image("assets/icons/version.png").width(18).height(18),
+        pick_list(
+            installed_versions,
+            selected_version,
+            Message::VersionSelected,
+        )
+        .style(outline_pick_list_style)
+        .padding([6, 12]),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center);
+
+    // Far-corner launch button with run icon
+    let launch_btn = button(
+        row![
+            image("assets/icons/run.png").width(16).height(16),
+            text("LAUNCH").size(14),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
     )
-    .style(|_theme| container::Style {
-        border: Border {
-            color: Color::from_rgb(0.4, 0.4, 0.4),
-            width: 1.0,
-            radius: 2.0.into(),
-        },
-        ..Default::default()
-    })
-    .padding([8, 12]);
-
-    let launch_btn = button(text("LAUNCH").size(14))
-        .style(outline_button_style(false))
-        .on_press(Message::LaunchClicked)
-        .padding([8, 24]);
-
-    let status_info = text(status).size(12);
+    .style(outline_button_style(false))
+    .on_press(Message::LaunchClicked)
+    .padding([8, 22]);
 
     row![
-        column![username_input, status_info].spacing(4),
+        user_field,
+        version_field,
         horizontal_space(),
-        version_badge,
         launch_btn,
     ]
-    .spacing(15)
-    .padding(15)
+    .spacing(16)
+    .padding(14)
     .align_y(Alignment::Center)
     .into()
 }
