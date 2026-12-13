@@ -28,9 +28,9 @@ pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
     column![
         text("MCShell").size(24),
         horizontal_space(),
-        make_tab_btn(" Игра", Tab::Play),
-        make_tab_btn(" Версии", Tab::Versions),
-        make_tab_btn(" Настройки", Tab::Settings),
+        make_tab_btn(" Play", Tab::Play),
+        make_tab_btn(" Versions", Tab::Versions),
+        make_tab_btn(" Settings", Tab::Settings),
     ]
     .spacing(12)
     .width(Length::Fixed(160.0))
@@ -44,17 +44,17 @@ pub fn bottom_bar<'a>(
     selected_version: &'a str,
     status: &'a str,
 ) -> Element<'a, Message> {
-    let username_input = text_input("Никнейм...", username)
+    let username_input = text_input("Nickname...", username)
         .on_input(Message::UsernameChanged)
         .padding(8)
         .width(Length::Fixed(180.0));
 
     let version_badge = container(
-        text(format!("Версия: {}", selected_version)).size(14)
+        text(format!("Version: {}", selected_version)).size(14)
     )
     .padding(8);
 
-    let launch_btn = button(text("ИГРАТЬ").size(18))
+    let launch_btn = button(text("PLAY").size(18))
         .on_press(Message::LaunchClicked)
         .padding([10, 28]);
 
@@ -76,8 +76,8 @@ pub fn bottom_bar<'a>(
 pub fn view_play<'a>() -> Element<'a, Message> {
     container(
         column![
-            text("Добро пожаловать в MCShell!").size(26),
-            text("Готов к погружению в кубический мир? Введи ник и жми играть.").size(14),
+            text("Welcome to MCShell!").size(26),
+            text("Ready to dive into the blocky world? Enter a nickname and hit Play.").size(14),
         ]
         .spacing(10)
         .align_x(Alignment::Center),
@@ -89,8 +89,8 @@ pub fn view_play<'a>() -> Element<'a, Message> {
 pub fn view_versions<'a>() -> Element<'a, Message> {
     container(
         column![
-            text("Управление версиями").size(22),
-            text("Скоро здесь появится список релизов и снапшотов Mojang.").size(14),
+            text("Version Manager").size(22),
+            text("Mojang releases and snapshots will appear here soon.").size(14),
         ]
         .spacing(10),
     )
@@ -101,10 +101,10 @@ pub fn view_versions<'a>() -> Element<'a, Message> {
 pub fn view_settings<'a>(system: &'a SystemContext) -> Element<'a, Message> {
     container(
         column![
-            text("Системные настройки").size(22),
-            text(format!("Платформа: {}", system.os_name)).size(14),
-            text(format!("Каталог игры: {}", system.minecraft_dir.display())).size(14),
-            text(format!("Classpath разделитель: '{}'", system.classpath_separator())).size(14),
+            text("System Settings").size(22),
+            text(format!("Platform: {}", system.os_name)).size(14),
+            text(format!("Game Directory: {}", system.minecraft_dir.display())).size(14),
+            text(format!("Classpath Separator: '{}'", system.classpath_separator())).size(14),
         ]
         .spacing(12),
     )
