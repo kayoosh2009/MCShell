@@ -31,7 +31,7 @@ impl SystemContext {
         }
     }
 
-    // Ищем путь под специфику каждой ОС
+    // Resolve default data directory per target OS
     fn default_minecraft_dir(os: &OsType) -> PathBuf {
         match os {
             OsType::Windows => dirs::data_dir()

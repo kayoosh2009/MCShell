@@ -39,7 +39,7 @@ impl Default for MCShell {
 }
 
 impl MCShell {
-    // Центральный диспетчер логики
+    // Central logic dispatcher
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Navigate(page) => {
@@ -47,7 +47,7 @@ impl MCShell {
                 Task::none()
             }
             Message::LaunchClicked => {
-                self.status_text = format!("Запуск на {}...", self.system.os_name);
+                self.status_text = format!("Launching on {}...", self.system.os_name);
                 Task::none()
             }
         }
@@ -57,7 +57,7 @@ impl MCShell {
         Theme::Dark
     }
 
-    // Центральный рендерер UI
+    // Central UI renderer
     pub fn view(&self) -> Element<Message> {
         let nav_bar = row![
             button("Главная").on_press(Message::Navigate(Page::Home)),
