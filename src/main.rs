@@ -1,8 +1,10 @@
+mod stats;
 mod system;
 mod ui;
 
 use iced::widget::{column, container, horizontal_rule, row};
 use iced::{Element, Length, Task, Theme};
+use stats::{LauncherStats, VersionInfo};
 use system::SystemContext;
 use ui::Tab;
 
@@ -26,6 +28,8 @@ pub struct MCShell {
     username: String,
     selected_version: String,
     status_text: String,
+    version_info: VersionInfo,
+    stats: LauncherStats,
 }
 
 impl Default for MCShell {
@@ -36,6 +40,8 @@ impl Default for MCShell {
             username: "Steve".to_string(),
             selected_version: "1.20.4".to_string(),
             status_text: "Ready".to_string(),
+            version_info: stats::load_version_info(),
+            stats: LauncherStats::collect(),
         }
     }
 }
@@ -74,7 +80,7 @@ impl MCShell {
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<Message> {
         let content: Element<Message> = match self.current_tab {
-            Tab::Home => ui::view_home(),
+            Tab::Home => ui::view_home(&self.version_info, &self.stats),
             Tab::Versions => ui::view_versions(),
             Tab::OsInfo => ui::view_os_info(&self.system),
         };
