@@ -186,7 +186,7 @@ fn card_container<'a>(
         .into()
 }
 
-// Active tab views: Left full-height Changelog + Right column (Stats top, Socials bottom)
+// Active tab views: Left full-height Changelog + Right column (Stats fill, compact square socials at bottom)
 pub fn view_home<'a>(
     info: &'a VersionInfo,
     stats: &'a LauncherStats,
@@ -203,7 +203,7 @@ pub fn view_home<'a>(
     }
     let updates_card = card_container(scrollable(notes_column), Length::Fill);
 
-    // 2. Statistics card (Right column, top half)
+    // 2. Statistics card (Takes all remaining vertical space in right column)
     let stat_row = |label: &'static str, val: String| {
         row![
             text(label).size(12).width(Length::Fixed(140.0)),
@@ -222,36 +222,40 @@ pub fn view_home<'a>(
             stat_row("Binary Size:", format!("{} KB", stats.binary_size_kb)),
             stat_row("Database:", format!("{} KB", stats.db_size_kb)),
         ]
-        .spacing(5),
-        Length::FillPortion(1),
+        .spacing(6),
+        Length::Fill,
     );
 
-    // 3. Social networks card (Right column, bottom half under stats)
+    // 3. Compact square social buttons (48x48 px) evenly spaced at the bottom
     let make_social_btn = |icon_path: &'static str, url: &'static str| {
         button(
-            container(image(icon_path).width(26).height(26))
+            container(image(icon_path).width(22).height(22))
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
+        .width(Length::Fixed(48.0))
+        .height(Length::Fixed(48.0))
         .style(outline_button_style(false))
         .on_press(Message::OpenUrl(url.to_string()))
     };
 
     let links_row = row![
+        horizontal_space(),
         make_social_btn("assets/icons/linkedin.png", "https://www.linkedin.com/in/kai-klimenko/"),
+        horizontal_space(),
         make_social_btn("assets/icons/discord.png", "https://discord.gg/huq6EsxEH6"),
+        horizontal_space(),
         make_social_btn("assets/icons/telegram.png", "https://t.me/kayoosh_channel"),
+        horizontal_space(),
         make_social_btn("assets/icons/github.png", "https://github.com/kayoosh2009/MCShell"),
+        horizontal_space(),
     ]
-    .spacing(8)
     .width(Length::Fill)
-    .height(Length::Fill);
+    .align_y(Alignment::Center);
 
-    let socials_card = card_container(links_row, Length::FillPortion(1));
+    let socials_card = card_container(links_row, Length::Shrink);
 
-    // Right side column: Stats on top, Socials on the bottom
+    // Right column: Big stats on top, compact squares at the bottom
     let right_column = column![
         stats_card,
         socials_card,
