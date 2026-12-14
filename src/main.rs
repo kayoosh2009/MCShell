@@ -1,12 +1,16 @@
+mod config;
 mod stats;
 mod system;
 mod ui;
+mod versions;
 
+use config::AppConfig;
 use iced::widget::{column, container, horizontal_rule, row};
 use iced::{Element, Length, Task, Theme};
 use stats::{LauncherStats, VersionInfo};
 use system::SystemContext;
 use ui::Tab;
+use versions::{LoaderType, MojangVersionEntry, VersionManifest};
 
 use std::time::SystemTime;
 
@@ -24,6 +28,13 @@ pub enum Message {
     LaunchClicked,
     CheckUpdateClicked,
     OpenUrl(String),
+    ManifestLoaded(Result<VersionManifest, String>),
+    VersionSearchChanged(String),
+    ToggleReleasesOnly,
+    OpenDownloadSelection(String),
+    CancelDownloadSelection,
+    InstallVersionRequested(String, LoaderType),
+    LoadMoreVersions,
 }
 
 pub struct MCShell {
@@ -35,22 +46,34 @@ pub struct MCShell {
     status_text: String,
     version_info: VersionInfo,
     stats: LauncherStats,
+    all_remote_versions: Vec<MojangVersionEntry>,
+    search_query: String,
+    releases_only: bool,
+    display_limit: usize,
+    active_download_id: Option<String>,
 }
 
 impl Default for MCShell {
     fn default() -> Self {
         let system = SystemContext::detect();
         let installed_versions = system.scan_installed_versions();
-        let selected_version = installed_versions.first().cloned();
+        let saved_config = AppConfig::load();
 
-        // Generate pseudo-random guest player tag
-        let random_id = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| (d.as_millis() % 9000 + 1000) as u32)
-            .unwrap_or(1337);
+        // Restore username or generate new guest tag
+        let username = saved_config.as_ref().map(|c| c.username.clone()).unwrap_or_else(|| {
+            let random_id = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| (d.as_millis() % 9000 + 1000) as u32)
+                .unwrap_or(1337);
+            format!("Player_{}", random_id)
+        });
+
+        let selected_version = saved_config
+            .and_then(|c| c.selected_version)
+            .or_else(|| installed_versions.first().cloned());
 
         Self {
-            username: format!("Player_{}", random_id),
+            username,
             selected_version,
             installed_versions,
             status_text: "Ready".to_string(),
@@ -58,6 +81,11 @@ impl Default for MCShell {
             stats: LauncherStats::collect(),
             system,
             current_tab: Tab::Home,
+            all_remote_versions: Vec::new(),
+            search_query: String::new(),
+            releases_only: true,
+            display_limit: 30,
+            active_download_id: None,
         }
     }
 }
@@ -68,14 +96,27 @@ impl MCShell {
         match message {
             Message::TabSelected(tab) => {
                 self.current_tab = tab;
+                if tab == Tab::Versions && self.all_remote_versions.is_empty() {
+                    return Task::perform(versions::fetch_version_manifest(), Message::ManifestLoaded);
+                }
                 Task::none()
             }
             Message::UsernameChanged(new_name) => {
                 self.username = new_name;
+                AppConfig {
+                    username: self.username.clone(),
+                    selected_version: self.selected_version.clone(),
+                }
+                .save();
                 Task::none()
             }
             Message::VersionSelected(version) => {
                 self.selected_version = Some(version);
+                AppConfig {
+                    username: self.username.clone(),
+                    selected_version: self.selected_version.clone(),
+                }
+                .save();
                 Task::none()
             }
             Message::LaunchClicked => {
@@ -96,6 +137,41 @@ impl MCShell {
                 let _ = open::that(url);
                 Task::none()
             }
+            Message::ManifestLoaded(Ok(manifest)) => {
+                self.all_remote_versions = manifest.versions;
+                Task::none()
+            }
+            Message::ManifestLoaded(Err(err)) => {
+                self.status_text = format!("Manifest error: {err}");
+                Task::none()
+            }
+            Message::VersionSearchChanged(query) => {
+                self.search_query = query;
+                self.display_limit = 30;
+                Task::none()
+            }
+            Message::ToggleReleasesOnly => {
+                self.releases_only = !self.releases_only;
+                self.display_limit = 30;
+                Task::none()
+            }
+            Message::OpenDownloadSelection(id) => {
+                self.active_download_id = Some(id);
+                Task::none()
+            }
+            Message::CancelDownloadSelection => {
+                self.active_download_id = None;
+                Task::none()
+            }
+            Message::InstallVersionRequested(id, loader) => {
+                self.active_download_id = None;
+                self.status_text = format!("Downloading {} [{}]...", id, loader);
+                Task::none()
+            }
+            Message::LoadMoreVersions => {
+                self.display_limit += 30;
+                Task::none()
+            }
         }
     }
 
@@ -105,9 +181,34 @@ impl MCShell {
 
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<'_, Message> {
+        // Filter remote versions based on search string and type
+        let filtered_versions: Vec<MojangVersionEntry> = self
+            .all_remote_versions
+            .iter()
+            .filter(|v| {
+                let matches_type = !self.releases_only || v.version_type == "release";
+                let matches_search = self.search_query.is_empty()
+                    || v.id.to_lowercase().contains(&self.search_query.to_lowercase());
+                matches_type && matches_search
+            })
+            .cloned()
+            .collect();
+
+        let has_more = filtered_versions.len() > self.display_limit;
+        let displayed_versions: Vec<MojangVersionEntry> = filtered_versions
+            .into_iter()
+            .take(self.display_limit)
+            .collect();
+
         let content: Element<Message> = match self.current_tab {
             Tab::Home => ui::view_home(&self.version_info, &self.stats),
-            Tab::Versions => ui::view_versions(),
+            Tab::Versions => ui::view_versions(
+                &displayed_versions,
+                &self.search_query,
+                self.releases_only,
+                self.active_download_id.as_deref(),
+                has_more,
+            ),
             Tab::OsInfo => ui::view_os_info(&self.system),
         };
 
