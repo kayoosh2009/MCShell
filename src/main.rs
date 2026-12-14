@@ -164,6 +164,10 @@ impl MCShell {
                 let _ = open::that(url);
                 Task::none()
             }
+            Message::AppInitialized => {
+                self.is_initializing = false;
+                Task::none()
+            }
             Message::ManifestLoaded(Ok(manifest)) => {
                 self.all_remote_versions = manifest.versions;
 
@@ -281,6 +285,10 @@ impl MCShell {
 
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<'_, Message> {
+        if self.is_initializing {
+            return ui::view_startup_splash();
+        }
+
         let content: Element<Message> = match self.current_tab {
             Tab::Home => ui::view_home(&self.version_info, &self.stats),
             Tab::Versions => ui::view_versions(
