@@ -261,8 +261,23 @@ impl MCShell {
                 Task::none()
             }
             Message::LoadMoreVersions => {
+                let start = self.display_limit;
                 self.display_limit += 30;
-                Task::none()
+
+                let tasks: Vec<Task<Message>> = self
+                    .all_remote_versions
+                    .iter()
+                    .skip(start)
+                    .take(30)
+                    .map(|v| {
+                        Task::perform(
+                            versions::fetch_version_meta(v.id.clone(), v.url.clone()),
+                            Message::VersionMetaLoaded,
+                        )
+                    })
+                    .collect();
+
+                Task::batch(tasks)
             }
         }
     }
@@ -281,6 +296,7 @@ impl MCShell {
                 self.releases_only,
                 self.display_limit,
                 self.active_download_id.as_deref(),
+                &self.version_meta_cache,
             ),
             Tab::OsInfo => ui::view_os_info(&self.system),
         };
