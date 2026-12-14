@@ -181,33 +181,14 @@ impl MCShell {
 
     // Main window composer: Sidebar + Viewport + Action bar
     pub fn view(&self) -> Element<'_, Message> {
-        // Filter remote versions based on search string and type
-        let filtered_versions: Vec<MojangVersionEntry> = self
-            .all_remote_versions
-            .iter()
-            .filter(|v| {
-                let matches_type = !self.releases_only || v.version_type == "release";
-                let matches_search = self.search_query.is_empty()
-                    || v.id.to_lowercase().contains(&self.search_query.to_lowercase());
-                matches_type && matches_search
-            })
-            .cloned()
-            .collect();
-
-        let has_more = filtered_versions.len() > self.display_limit;
-        let displayed_versions: Vec<MojangVersionEntry> = filtered_versions
-            .into_iter()
-            .take(self.display_limit)
-            .collect();
-
         let content: Element<Message> = match self.current_tab {
             Tab::Home => ui::view_home(&self.version_info, &self.stats),
             Tab::Versions => ui::view_versions(
-                &displayed_versions,
+                &self.all_remote_versions,
                 &self.search_query,
                 self.releases_only,
+                self.display_limit,
                 self.active_download_id.as_deref(),
-                has_more,
             ),
             Tab::OsInfo => ui::view_os_info(&self.system),
         };

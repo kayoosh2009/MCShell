@@ -273,11 +273,11 @@ use crate::versions::{LoaderType, MojangVersionEntry};
 
 // Versions tab: Search bar, release filter, infinite/paginated list and loader selector
 pub fn view_versions<'a>(
-    versions: &'a [MojangVersionEntry],
+    all_versions: &'a [MojangVersionEntry],
     search_query: &'a str,
     releases_only: bool,
+    display_limit: usize,
     active_download_id: Option<&'a str>,
-    has_more: bool,
 ) -> Element<'a, Message> {
     // Search input
     let search_bar = input_frame(
@@ -300,10 +300,24 @@ pub fn view_versions<'a>(
         .spacing(12)
         .align_y(Alignment::Center);
 
-    // Version list items
-    let mut version_list = column![].spacing(8).width(Length::Fill);
+    // Filter versions lazily without temporary vector allocations
+    let filtered_iter = all_versions.iter().filter(|v| {
+        let matches_type = !releases_only || v.version_type == "release";
+        let matches_search = search_query.is_empty()
+            || v.id.to_lowercase().contains(&search_query.to_lowercase());
+        matches_type && matches_search
+    });
 
-    for ver in versions {
+    let mut version_list = column![].spacing(8).width(Length::Fill);
+    let mut displayed_count = 0;
+    let mut has_more = false;
+
+    for ver in filtered_iter {
+        if displayed_count >= display_limit {
+            has_more = true;
+            break;
+        }
+        displayed_count += 1;
         let is_selecting = active_download_id == Some(&ver.id);
 
         let info_part = row![
