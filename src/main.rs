@@ -103,11 +103,21 @@ impl Default for MCShell {
             releases_only: true,
             display_limit: 30,
             active_download_id: None,
+            download: None,
         }
     }
 }
 
 impl MCShell {
+    // Drive download progress simulation
+    pub fn subscription(&self) -> iced::Subscription<Message> {
+        if self.download.is_some() {
+            iced::time::every(Duration::from_millis(250)).map(|_| Message::DownloadTick)
+        } else {
+            iced::Subscription::none()
+        }
+    }
+
     // Central event router
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
@@ -154,6 +164,9 @@ impl MCShell {
                 let _ = open::that(url);
                 Task::none()
             }
+            Message::ExitRequested => {
+                std::process::exit(0);
+            }
             Message::ManifestLoaded(Ok(manifest)) => {
                 self.all_remote_versions = manifest.versions;
                 Task::none()
@@ -182,7 +195,46 @@ impl MCShell {
             }
             Message::InstallVersionRequested(id, loader) => {
                 self.active_download_id = None;
-                self.status_text = format!("Downloading {} [{}]...", id, loader);
+                self.download = Some(ActiveDownload {
+                    version_id: id,
+                    loader,
+                    stage_name: "Resolving client binaries & assets...".to_string(),
+                    progress_pct: 0.05,
+                    downloaded_mb: 22.0,
+                    total_mb: 480.0,
+                    speed_mb_s: 18.4,
+                    is_minimized: false,
+                });
+                Task::none()
+            }
+            Message::ToggleDownloadMinimize => {
+                if let Some(ref mut dl) = self.download {
+                    dl.is_minimized = !dl.is_minimized;
+                }
+                Task::none()
+            }
+            Message::DownloadTick => {
+                if let Some(ref mut dl) = self.download {
+                    dl.progress_pct = (dl.progress_pct + 0.04).min(1.0);
+                    dl.downloaded_mb = dl.total_mb * dl.progress_pct;
+                    dl.speed_mb_s = 16.0 + (dl.progress_pct * 12.0) % 8.0;
+
+                    if dl.progress_pct > 0.8 {
+                        dl.stage_name = "Verifying SHA-1 checksums & natives...".to_string();
+                    } else if dl.progress_pct > 0.4 {
+                        dl.stage_name = "Downloading game assets & libraries...".to_string();
+                    }
+
+                    if dl.progress_pct >= 1.0 {
+                        let installed_name = format!("{}-{}", dl.version_id, dl.loader);
+                        if !self.installed_versions.contains(&installed_name) {
+                            self.installed_versions.insert(0, installed_name.clone());
+                        }
+                        self.selected_version = Some(installed_name);
+                        self.status_text = "Installation completed".to_string();
+                        self.download = None;
+                    }
+                }
                 Task::none()
             }
             Message::LoadMoreVersions => {
@@ -222,7 +274,7 @@ impl MCShell {
             &self.installed_versions,
         );
 
-        container(
+        let main_view = container(
             column![
                 body,
                 horizontal_rule(1),
@@ -237,7 +289,24 @@ impl MCShell {
             ..Default::default()
         })
         .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+        .height(Length::Fill);
+
+        // Layer overlay modal or minimized pill on top of the main window
+        match &self.download {
+            Some(dl) if !dl.is_minimized => {
+                stack![main_view, ui::view_download_modal(dl)].into()
+            }
+            Some(dl) => {
+                let badge = container(ui::view_download_minimized_badge(dl))
+                    .padding(20)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .align_y(iced::alignment::Vertical::Bottom)
+                    .width(Length::Fill)
+                    .height(Length::Fill);
+
+                stack![main_view, badge].into()
+            }
+            None => main_view.into(),
+        }
     }
 }

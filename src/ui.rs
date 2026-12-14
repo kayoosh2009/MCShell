@@ -75,6 +75,55 @@ pub fn transparent_pick_list_style(_theme: &Theme, _status: pick_list::Status) -
     }
 }
 
+// Colored outlined button style for specific mod loaders
+pub fn loader_button_style(loader: LoaderType) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let base_color = match loader {
+            LoaderType::Vanilla => Color::WHITE,
+            LoaderType::Fabric => Color::from_rgb(0.28, 0.86, 0.42),
+            LoaderType::Forge => Color::from_rgb(0.85, 0.52, 0.28),
+        };
+
+        let bg = match status {
+            button::Status::Hovered | button::Status::Pressed => {
+                Color::from_rgba(base_color.r, base_color.g, base_color.b, 0.15)
+            }
+            _ => Color::BLACK,
+        };
+
+        button::Style {
+            background: Some(bg.into()),
+            text_color: base_color,
+            border: Border {
+                color: base_color,
+                width: 1.0,
+                radius: 2.0.into(),
+            },
+            shadow: Shadow::default(),
+        }
+    }
+}
+
+// Subtle, minimalist semi-transparent white scrollbar style
+pub fn minimal_scrollbar_style(_theme: &Theme, _status: scrollable::Status) -> scrollable::Style {
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: scrollable::Rail {
+            background: Some(Color::TRANSPARENT.into()),
+            border: Border::default(),
+            scroller: scrollable::Scroller {
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.20),
+                border: Border {
+                    radius: 2.0.into(),
+                    ..Default::default()
+                },
+            },
+        },
+        horizontal_rail: scrollable::Rail::default(),
+        gap: None,
+    }
+}
+
 // Left navigation sidebar
 pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
     let make_tab_btn = |label: &'static str, tab: Tab, icon_path: &'static str| {
@@ -288,9 +337,7 @@ pub fn view_home<'a>(
     .into()
 }
 
-use crate::versions::{LoaderType, MojangVersionEntry};
-
-// Versions tab: Search bar, release filter, infinite/paginated list and loader selector
+// Versions tab: Search bar, release filter, infinite list with specs and colored buttons
 pub fn view_versions<'a>(
     all_versions: &'a [MojangVersionEntry],
     search_query: &'a str,
@@ -338,11 +385,12 @@ pub fn view_versions<'a>(
         }
         displayed_count += 1;
         let is_selecting = active_download_id == Some(&ver.id);
+        let (est_size, req_java) = estimate_version_meta(&ver.id);
 
         let info_part = row![
-            text(&ver.id).size(14).width(Length::Fixed(140.0)),
+            text(&ver.id).size(14).width(Length::Fixed(120.0)),
             container(text(&ver.version_type).size(11))
-                .padding([2, 8])
+                .padding([2, 6])
                 .style(|_theme| container::Style {
                     border: Border {
                         color: Color::from_rgb(0.3, 0.3, 0.3),
@@ -351,15 +399,21 @@ pub fn view_versions<'a>(
                     },
                     ..Default::default()
                 }),
+            text(est_size).size(11).style(|_theme| text::Style {
+                color: Some(Color::from_rgb(0.6, 0.6, 0.6)),
+            }),
+            text(req_java).size(11).style(|_theme| text::Style {
+                color: Some(Color::from_rgb(0.7, 0.7, 0.7)),
+            }),
         ]
-        .spacing(8)
+        .spacing(10)
         .align_y(Alignment::Center);
 
         let action_part: Element<'a, Message> = if is_selecting {
             let mut loader_buttons = row![].spacing(6).align_y(Alignment::Center);
             for loader in LoaderType::ALL {
                 let btn = button(text(loader.to_string()).size(11))
-                    .style(outline_button_style(false))
+                    .style(loader_button_style(loader))
                     .padding([4, 10])
                     .on_press(Message::InstallVersionRequested(ver.id.clone(), loader));
                 loader_buttons = loader_buttons.push(btn);
@@ -415,7 +469,9 @@ pub fn view_versions<'a>(
 
     column![
         controls,
-        scrollable(version_list).height(Length::Fill),
+        scrollable(version_list)
+            .style(minimal_scrollbar_style)
+            .height(Length::Fill),
     ]
     .spacing(14)
     .padding(16)
@@ -443,5 +499,104 @@ pub fn view_os_info<'a>(system: &'a SystemContext) -> Element<'a, Message> {
         .spacing(12),
     )
     .padding(20)
+    .into()
+}
+
+// Fullscreen centered modal overlay showing live download metrics
+pub fn view_download_modal<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
+    let header = row![
+        text(format!("Downloading Minecraft {}", dl.version_id)).size(16),
+        container(text(dl.loader.to_string()).size(11))
+            .padding([2, 8])
+            .style(|_theme| container::Style {
+                border: Border {
+                    color: Color::WHITE,
+                    width: 1.0,
+                    radius: 2.0.into(),
+                },
+                ..Default::default()
+            }),
+        horizontal_space(),
+        button(text("Hide").size(12))
+            .style(outline_button_style(false))
+            .padding([4, 12])
+            .on_press(Message::ToggleDownloadMinimize),
+    ]
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let bar = progress_bar(0.0..=1.0, dl.progress_pct)
+        .height(Length::Fixed(6.0))
+        .style(|_theme| progress_bar::Style {
+            background: Color::from_rgb(0.15, 0.15, 0.15).into(),
+            bar: Color::WHITE.into(),
+            border: Border::default(),
+        });
+
+    let metrics = row![
+        text(format!("{:.1} / {:.1} MB ({:.0}%)", dl.downloaded_mb, dl.total_mb, dl.progress_pct * 100.0)).size(12),
+        horizontal_space(),
+        text(format!("Speed: {:.1} MB/s", dl.speed_mb_s)).size(12),
+    ]
+    .width(Length::Fill);
+
+    let modal_box = container(
+        column![
+            header,
+            text(&dl.stage_name).size(12).style(|_theme| text::Style {
+                color: Some(Color::from_rgb(0.6, 0.6, 0.6)),
+            }),
+            bar,
+            metrics,
+        ]
+        .spacing(12)
+        .width(Length::Fixed(440.0)),
+    )
+    .padding(20)
+    .style(|_theme| container::Style {
+        background: Some(Color::BLACK.into()),
+        border: Border {
+            color: Color::WHITE,
+            width: 1.0,
+            radius: 4.0.into(),
+        },
+        shadow: Shadow::default(),
+    });
+
+    container(modal_box)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .style(|_theme| container::Style {
+            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.75).into()),
+            ..Default::default()
+        })
+        .into()
+}
+
+// Compact floating badge when download modal is minimized
+pub fn view_download_minimized_badge<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
+    container(
+        row![
+            text(format!("Downloading {} [{}]: {:.0}%", dl.version_id, dl.loader, dl.progress_pct * 100.0)).size(12),
+            button(text("Open").size(11))
+                .style(outline_button_style(false))
+                .padding([2, 8])
+                .on_press(Message::ToggleDownloadMinimize),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center),
+    )
+    .padding([6, 12])
+    .style(|_theme| container::Style {
+        background: Some(Color::BLACK.into()),
+        border: Border {
+            color: Color::WHITE,
+            width: 1.0,
+            radius: 2.0.into(),
+        },
+        ..Default::default()
+    })
     .into()
 }
