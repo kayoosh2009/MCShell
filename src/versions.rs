@@ -34,6 +34,29 @@ impl std::fmt::Display for LoaderType {
     }
 }
 
+// Infer required Java runtime environment and approximate disk footprint
+pub fn estimate_version_meta(id: &str) -> (&'static str, &'static str) {
+    let java = if id.starts_with("1.21") || id.starts_with("1.20.5") || id.starts_with("1.20.6") {
+        "Java 21"
+    } else if id.starts_with("1.18") || id.starts_with("1.19") || id.starts_with("1.20") {
+        "Java 17"
+    } else if id.starts_with("1.17") {
+        "Java 16"
+    } else {
+        "Java 8"
+    };
+
+    let size = if id.starts_with("1.2") {
+        "~580 MB"
+    } else if id.starts_with("1.1") {
+        "~440 MB"
+    } else {
+        "~260 MB"
+    };
+
+    (size, java)
+}
+
 // Fetch official Mojang version manifest asynchronously
 pub async fn fetch_version_manifest() -> Result<VersionManifest, String> {
     let url = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";

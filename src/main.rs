@@ -5,19 +5,32 @@ mod ui;
 mod versions;
 
 use config::AppConfig;
-use iced::widget::{column, container, horizontal_rule, row};
+use iced::widget::{column, container, horizontal_rule, row, stack};
 use iced::{Element, Length, Task, Theme};
 use stats::{LauncherStats, VersionInfo};
 use system::SystemContext;
 use ui::Tab;
 use versions::{LoaderType, MojangVersionEntry, VersionManifest};
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 pub fn main() -> iced::Result {
     iced::application("MCShell Launcher", MCShell::update, MCShell::view)
+        .subscription(MCShell::subscription)
         .theme(MCShell::theme)
         .run()
+}
+
+#[derive(Debug, Clone)]
+pub struct ActiveDownload {
+    pub version_id: String,
+    pub loader: LoaderType,
+    pub stage_name: String,
+    pub progress_pct: f32,
+    pub downloaded_mb: f32,
+    pub total_mb: f32,
+    pub speed_mb_s: f32,
+    pub is_minimized: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -28,6 +41,7 @@ pub enum Message {
     LaunchClicked,
     CheckUpdateClicked,
     OpenUrl(String),
+    ExitRequested,
     ManifestLoaded(Result<VersionManifest, String>),
     VersionSearchChanged(String),
     ToggleReleasesOnly,
@@ -35,6 +49,8 @@ pub enum Message {
     CancelDownloadSelection,
     InstallVersionRequested(String, LoaderType),
     LoadMoreVersions,
+    ToggleDownloadMinimize,
+    DownloadTick,
 }
 
 pub struct MCShell {
@@ -51,6 +67,7 @@ pub struct MCShell {
     releases_only: bool,
     display_limit: usize,
     active_download_id: Option<String>,
+    download: Option<ActiveDownload>,
 }
 
 impl Default for MCShell {

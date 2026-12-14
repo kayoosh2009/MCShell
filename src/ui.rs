@@ -1,7 +1,11 @@
-use iced::widget::{button, column, container, horizontal_space, image, pick_list, row, text, text_input};
+use iced::widget::{
+    button, column, container, horizontal_space, image, pick_list, progress_bar, row,
+    scrollable, text, text_input, vertical_space,
+};
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
 use crate::system::SystemContext;
-use crate::Message;
+use crate::versions::{estimate_version_meta, LoaderType, MojangVersionEntry};
+use crate::{ActiveDownload, Message};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -89,10 +93,25 @@ pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
             .on_press(Message::TabSelected(tab))
     };
 
+    let exit_btn = button(
+        row![
+            image("assets/icons/exit.png").width(16).height(16),
+            text("Exit").size(13),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .padding([8, 12])
+    .style(outline_button_style(false))
+    .on_press(Message::ExitRequested);
+
     column![
         make_tab_btn("Home", Tab::Home, "assets/icons/home.png"),
         make_tab_btn("Versions", Tab::Versions, "assets/icons/version.png"),
         make_tab_btn("OS Info", Tab::OsInfo, "assets/icons/info.png"),
+        vertical_space(),
+        exit_btn,
     ]
     .spacing(10)
     .width(Length::Fixed(150.0))
