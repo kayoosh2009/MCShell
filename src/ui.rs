@@ -269,14 +269,125 @@ pub fn view_home<'a>(
     .into()
 }
 
-pub fn view_versions<'a>() -> Element<'a, Message> {
-    container(
-        column![
-            text("Versions").size(20),
-        ]
-        .spacing(8),
+use crate::versions::{LoaderType, MojangVersionEntry};
+
+// Versions tab: Search bar, release filter, infinite/paginated list and loader selector
+pub fn view_versions<'a>(
+    versions: &'a [MojangVersionEntry],
+    search_query: &'a str,
+    releases_only: bool,
+    active_download_id: Option<&'a str>,
+    has_more: bool,
+) -> Element<'a, Message> {
+    // Search input
+    let search_bar = input_frame(
+        text_input("Search versions...", search_query)
+            .on_input(Message::VersionSearchChanged)
+            .style(transparent_input_style)
+            .padding([4, 6])
+            .width(Length::Fixed(240.0)),
+    );
+
+    // Releases only filter button
+    let filter_btn = button(
+        text(if releases_only { "Type: Releases Only" } else { "Type: All Versions" }).size(12),
     )
-    .padding(20)
+    .style(outline_button_style(releases_only))
+    .padding([6, 12])
+    .on_press(Message::ToggleReleasesOnly);
+
+    let controls = row![search_bar, filter_btn]
+        .spacing(12)
+        .align_y(Alignment::Center);
+
+    // Version list items
+    let mut version_list = column![].spacing(8).width(Length::Fill);
+
+    for ver in versions {
+        let is_selecting = active_download_id == Some(&ver.id);
+
+        let info_part = row![
+            text(&ver.id).size(14).width(Length::Fixed(140.0)),
+            container(text(&ver.version_type).size(11))
+                .padding([2, 8])
+                .style(|_theme| container::Style {
+                    border: Border {
+                        color: Color::from_rgb(0.3, 0.3, 0.3),
+                        width: 1.0,
+                        radius: 2.0.into(),
+                    },
+                    ..Default::default()
+                }),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        let action_part: Element<'a, Message> = if is_selecting {
+            let mut loader_buttons = row![].spacing(6).align_y(Alignment::Center);
+            for loader in LoaderType::ALL {
+                let btn = button(text(loader.to_string()).size(11))
+                    .style(outline_button_style(false))
+                    .padding([4, 10])
+                    .on_press(Message::InstallVersionRequested(ver.id.clone(), loader));
+                loader_buttons = loader_buttons.push(btn);
+            }
+
+            let cancel_btn = button(text("✕").size(11))
+                .style(outline_button_style(false))
+                .padding([4, 8])
+                .on_press(Message::CancelDownloadSelection);
+
+            loader_buttons.push(cancel_btn).into()
+        } else {
+            button(image("assets/icons/download.png").width(16).height(16))
+                .style(outline_button_style(false))
+                .padding([6, 10])
+                .on_press(Message::OpenDownloadSelection(ver.id.clone()))
+                .into()
+        };
+
+        let row_item = container(
+            row![info_part, horizontal_space(), action_part]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+        )
+        .padding([8, 14])
+        .width(Length::Fill)
+        .style(|_theme| container::Style {
+            background: Some(Color::BLACK.into()),
+            border: Border {
+                color: Color::from_rgb(0.25, 0.25, 0.25),
+                width: 1.0,
+                radius: 2.0.into(),
+            },
+            ..Default::default()
+        });
+
+        version_list = version_list.push(row_item);
+    }
+
+    if has_more {
+        let load_more_btn = button(text("Load more versions...").size(12))
+            .style(outline_button_style(false))
+            .padding([8, 20])
+            .on_press(Message::LoadMoreVersions);
+
+        version_list = version_list.push(
+            container(load_more_btn)
+                .width(Length::Fill)
+                .center_x(Length::Fill)
+                .padding(10),
+        );
+    }
+
+    column![
+        controls,
+        scrollable(version_list).height(Length::Fill),
+    ]
+    .spacing(14)
+    .padding(16)
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
