@@ -106,20 +106,22 @@ pub fn loader_button_style(loader: LoaderType) -> impl Fn(&Theme, button::Status
 
 // Subtle, minimalist semi-transparent white scrollbar style
 pub fn minimal_scrollbar_style(_theme: &Theme, _status: scrollable::Status) -> scrollable::Style {
-    scrollable::Style {
-        container: container::Style::default(),
-        vertical_rail: scrollable::Rail {
-            background: Some(Color::TRANSPARENT.into()),
-            border: Border::default(),
-            scroller: scrollable::Scroller {
-                color: Color::from_rgba(1.0, 1.0, 1.0, 0.20),
-                border: Border {
-                    radius: 2.0.into(),
-                    ..Default::default()
-                },
+    let rail = scrollable::Rail {
+        background: Some(Color::TRANSPARENT.into()),
+        border: Border::default(),
+        scroller: scrollable::Scroller {
+            color: Color::from_rgba(1.0, 1.0, 1.0, 0.20),
+            border: Border {
+                radius: 2.0.into(),
+                ..Default::default()
             },
         },
-        horizontal_rail: scrollable::Rail::default(),
+    };
+
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail,
+        horizontal_rail: rail,
         gap: None,
     }
 }
@@ -231,7 +233,6 @@ pub fn bottom_bar<'a>(
 }
 
 use crate::stats::{LauncherStats, VersionInfo};
-use iced::widget::scrollable;
 
 // Card container helper with custom sizing and crisp outline
 fn card_container<'a>(
@@ -555,12 +556,14 @@ pub fn view_download_modal<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
     .padding(20)
     .style(|_theme| container::Style {
         background: Some(Color::BLACK.into()),
+        text_color: Some(Color::WHITE),
         border: Border {
             color: Color::WHITE,
             width: 1.0,
             radius: 4.0.into(),
         },
         shadow: Shadow::default(),
+        ..Default::default()
     });
 
     container(modal_box)
