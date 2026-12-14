@@ -42,7 +42,6 @@ pub enum Message {
     LaunchClicked,
     CheckUpdateClicked,
     OpenUrl(String),
-    ExitRequested,
     ManifestLoaded(Result<VersionManifest, String>),
     VersionSearchChanged(String),
     ToggleReleasesOnly,
@@ -167,9 +166,6 @@ impl MCShell {
             Message::OpenUrl(url) => {
                 let _ = open::that(url);
                 Task::none()
-            }
-            Message::ExitRequested => {
-                std::process::exit(0);
             }
             Message::ManifestLoaded(Ok(manifest)) => {
                 self.all_remote_versions = manifest.versions;

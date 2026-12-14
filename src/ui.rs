@@ -145,25 +145,10 @@ pub fn sidebar<'a>(current_tab: Tab) -> Element<'a, Message> {
             .on_press(Message::TabSelected(tab))
     };
 
-    let exit_btn = button(
-        row![
-            image("assets/icons/exit.png").width(16).height(16),
-            text("Exit").size(13),
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding([8, 12])
-    .style(outline_button_style(false))
-    .on_press(Message::ExitRequested);
-
     column![
         make_tab_btn("Home", Tab::Home, "assets/icons/home.png"),
         make_tab_btn("Versions", Tab::Versions, "assets/icons/version.png"),
         make_tab_btn("OS Info", Tab::OsInfo, "assets/icons/info.png"),
-        vertical_space(),
-        exit_btn,
     ]
     .spacing(10)
     .width(Length::Fixed(150.0))
@@ -425,9 +410,9 @@ pub fn view_versions<'a>(
                 loader_buttons = loader_buttons.push(btn);
             }
 
-            let cancel_btn = button(text("✕").size(11))
+            let cancel_btn = button(image("assets/icons/exit.png").width(14).height(14))
                 .style(outline_button_style(false))
-                .padding([4, 8])
+                .padding([5, 8])
                 .on_press(Message::CancelDownloadSelection);
 
             loader_buttons.push(cancel_btn).into()
