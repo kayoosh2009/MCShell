@@ -1,10 +1,12 @@
 mod config;
+mod downloader;
 mod stats;
 mod system;
 mod ui;
 mod versions;
 
 use config::AppConfig;
+use downloader::DownloadStatus;
 use iced::widget::{column, container, horizontal_rule, row, stack};
 use iced::{Element, Length, Task, Theme};
 use stats::{LauncherStats, VersionInfo};
@@ -13,6 +15,7 @@ use ui::Tab;
 use versions::{LoaderType, MojangVersionEntry, VersionManifest};
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 pub fn main() -> iced::Result {
@@ -20,18 +23,6 @@ pub fn main() -> iced::Result {
         .subscription(MCShell::subscription)
         .theme(MCShell::theme)
         .run()
-}
-
-#[derive(Debug, Clone)]
-pub struct ActiveDownload {
-    pub version_id: String,
-    pub loader: LoaderType,
-    pub stage_name: String,
-    pub progress_pct: f32,
-    pub downloaded_mb: f32,
-    pub total_mb: f32,
-    pub speed_mb_s: f32,
-    pub is_minimized: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -49,9 +40,9 @@ pub enum Message {
     CancelDownloadSelection,
     InstallVersionRequested(String, LoaderType),
     LoadMoreVersions,
-    ToggleDownloadMinimize,
     DownloadTick,
     VersionMetaLoaded(Result<(String, String, String), String>),
+    AppInitialized,
 }
 
 pub struct MCShell {
@@ -68,8 +59,10 @@ pub struct MCShell {
     releases_only: bool,
     display_limit: usize,
     active_download_id: Option<String>,
-    download: Option<ActiveDownload>,
+    download_handle: Option<Arc<Mutex<DownloadStatus>>>,
+    download_snapshot: Option<DownloadStatus>,
     version_meta_cache: HashMap<String, (String, String)>,
+    is_initializing: bool,
 }
 
 impl Default for MCShell {
@@ -105,17 +98,21 @@ impl Default for MCShell {
             releases_only: true,
             display_limit: 30,
             active_download_id: None,
-            download: None,
+            download_handle: None,
+            download_snapshot: None,
             version_meta_cache: HashMap::new(),
+            is_initializing: true,
         }
     }
 }
 
 impl MCShell {
-    // Drive download progress simulation
+    // Poll active download progress or startup initialization timer
     pub fn subscription(&self) -> iced::Subscription<Message> {
-        if self.download.is_some() {
-            iced::time::every(Duration::from_millis(250)).map(|_| Message::DownloadTick)
+        if self.is_initializing {
+            iced::time::every(Duration::from_millis(900)).map(|_| Message::AppInitialized)
+        } else if self.download_handle.is_some() {
+            iced::time::every(Duration::from_millis(150)).map(|_| Message::DownloadTick)
         } else {
             iced::Subscription::none()
         }
@@ -214,44 +211,44 @@ impl MCShell {
             }
             Message::InstallVersionRequested(id, loader) => {
                 self.active_download_id = None;
-                self.download = Some(ActiveDownload {
-                    version_id: id,
-                    loader,
-                    stage_name: "Resolving client binaries & assets...".to_string(),
-                    progress_pct: 0.05,
-                    downloaded_mb: 22.0,
-                    total_mb: 480.0,
-                    speed_mb_s: 18.4,
-                    is_minimized: false,
-                });
-                Task::none()
-            }
-            Message::ToggleDownloadMinimize => {
-                if let Some(ref mut dl) = self.download {
-                    dl.is_minimized = !dl.is_minimized;
+
+                // Find version manifest package URL
+                if let Some(ver_entry) = self.all_remote_versions.iter().find(|v| v.id == id) {
+                    let handle = downloader::start_real_download(
+                        id,
+                        loader,
+                        ver_entry.url.clone(),
+                        self.system.minecraft_dir.clone(),
+                    );
+                    self.download_handle = Some(handle);
                 }
                 Task::none()
             }
             Message::DownloadTick => {
-                if let Some(ref mut dl) = self.download {
-                    dl.progress_pct = (dl.progress_pct + 0.04).min(1.0);
-                    dl.downloaded_mb = dl.total_mb * dl.progress_pct;
-                    dl.speed_mb_s = 16.0 + (dl.progress_pct * 12.0) % 8.0;
+                if let Some(ref handle) = self.download_handle {
+                    let snapshot = {
+                        let status = handle.lock().unwrap();
+                        (*status).clone()
+                    };
 
-                    if dl.progress_pct > 0.8 {
-                        dl.stage_name = "Verifying SHA-1 checksums & natives...".to_string();
-                    } else if dl.progress_pct > 0.4 {
-                        dl.stage_name = "Downloading game assets & libraries...".to_string();
-                    }
+                    if snapshot.is_finished {
+                        let installed_name = match snapshot.loader {
+                            LoaderType::Vanilla => snapshot.version_id.clone(),
+                            _ => format!("{}-{}", snapshot.version_id, snapshot.loader),
+                        };
 
-                    if dl.progress_pct >= 1.0 {
-                        let installed_name = format!("{}-{}", dl.version_id, dl.loader);
-                        if !self.installed_versions.contains(&installed_name) {
-                            self.installed_versions.insert(0, installed_name.clone());
-                        }
+                        self.installed_versions = self.system.scan_installed_versions();
                         self.selected_version = Some(installed_name);
                         self.status_text = "Installation completed".to_string();
-                        self.download = None;
+
+                        self.download_handle = None;
+                        self.download_snapshot = None;
+                    } else if let Some(err) = snapshot.error.clone() {
+                        self.status_text = format!("Download error: {err}");
+                        self.download_handle = None;
+                        self.download_snapshot = None;
+                    } else {
+                        self.download_snapshot = Some(snapshot);
                     }
                 }
                 Task::none()
@@ -326,22 +323,18 @@ impl MCShell {
         .width(Length::Fill)
         .height(Length::Fill);
 
-        // Layer overlay modal or minimized pill on top of the main window
-        match &self.download {
-            Some(dl) if !dl.is_minimized => {
-                stack![main_view, ui::view_download_modal(dl)].into()
-            }
-            Some(dl) => {
-                let badge = container(ui::view_download_minimized_badge(dl))
-                    .padding(20)
-                    .align_x(iced::alignment::Horizontal::Right)
-                    .align_y(iced::alignment::Vertical::Bottom)
-                    .width(Length::Fill)
-                    .height(Length::Fill);
+        // Non-blocking top-right overlay widget allowing full UI interaction during download
+        if let Some(ref dl) = self.download_snapshot {
+            let widget = container(ui::view_top_right_download_widget(dl))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Top)
+                .padding([16, 20]);
 
-                stack![main_view, badge].into()
-            }
-            None => main_view.into(),
+            stack![main_view, widget].into()
+        } else {
+            main_view.into()
         }
     }
 }

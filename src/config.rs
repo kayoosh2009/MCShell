@@ -1,7 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::path::PathBuf;
+use crate::system::SystemContext;
 
-const CONFIG_FILE: &str = "mcshell_config.json";
+// Determine persistent system directory path for launcher configuration
+fn config_path() -> PathBuf {
+    let sys = SystemContext::detect();
+    sys.minecraft_dir.join("mcshell_config.json")
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -10,16 +16,24 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
-    // Load config from disk or return None if missing/corrupt
+    // Load config from OS data directory and clean up legacy project-root file
     pub fn load() -> Option<Self> {
-        let content = fs::read_to_string(CONFIG_FILE).ok()?;
+        // Clean up legacy config left in working directory if present
+        let _ = fs::remove_file("mcshell_config.json");
+
+        let path = config_path();
+        let content = fs::read_to_string(path).ok()?;
         serde_json::from_str(&content).ok()
     }
 
-    // Persist configuration to disk
+    // Persist configuration to system directory
     pub fn save(&self) {
+        let path = config_path();
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(CONFIG_FILE, json);
+            let _ = fs::write(path, json);
         }
     }
 }
