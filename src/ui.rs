@@ -3,9 +3,10 @@ use iced::widget::{
     scrollable, text, text_input, vertical_space,
 };
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
+use crate::downloader::DownloadStatus;
 use crate::system::SystemContext;
 use crate::versions::{smart_estimate_meta, LoaderType, MojangVersionEntry};
-use crate::{ActiveDownload, Message};
+use crate::Message;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -493,12 +494,18 @@ pub fn view_os_info<'a>(system: &'a SystemContext) -> Element<'a, Message> {
     .into()
 }
 
-// Fullscreen centered modal overlay showing live download metrics
-pub fn view_download_modal<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
+// Compact non-blocking widget displayed at the top-right corner
+pub fn view_top_right_download_widget<'a>(dl: &'a DownloadStatus) -> Element<'a, Message> {
+    let progress_pct = if dl.total_bytes > 0 {
+        (dl.downloaded_bytes as f32 / dl.total_bytes as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
     let header = row![
-        text(format!("Downloading Minecraft {}", dl.version_id)).size(16),
-        container(text(dl.loader.to_string()).size(11))
-            .padding([2, 8])
+        text(format!("Minecraft {}", dl.version_id)).size(13),
+        container(text(dl.loader.to_string()).size(10))
+            .padding([2, 6])
             .style(|_theme| container::Style {
                 border: Border {
                     color: Color::WHITE,
@@ -508,88 +515,103 @@ pub fn view_download_modal<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
                 ..Default::default()
             }),
         horizontal_space(),
-        button(text("Hide").size(12))
-            .style(outline_button_style(false))
-            .padding([4, 12])
-            .on_press(Message::ToggleDownloadMinimize),
+        text(format!("{:.0}%", progress_pct * 100.0)).size(12),
     ]
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
-    let bar = progress_bar(0.0..=1.0, dl.progress_pct)
-        .height(Length::Fixed(6.0))
+    let bar = progress_bar(0.0..=1.0, progress_pct)
+        .height(Length::Fixed(4.0))
         .style(|_theme| progress_bar::Style {
-            background: Color::from_rgb(0.15, 0.15, 0.15).into(),
+            background: Color::from_rgb(0.2, 0.2, 0.2).into(),
             bar: Color::WHITE.into(),
             border: Border::default(),
         });
 
-    let metrics = row![
-        text(format!("{:.1} / {:.1} MB ({:.0}%)", dl.downloaded_mb, dl.total_mb, dl.progress_pct * 100.0)).size(12),
+    let downloaded_mb = dl.downloaded_bytes as f64 / 1_048_576.0;
+    let total_mb = dl.total_bytes as f64 / 1_048_576.0;
+
+    let details = row![
+        text(format!("{}/{} files", dl.completed_files, dl.total_files)).size(11).style(|_theme| text::Style {
+            color: Some(Color::from_rgb(0.6, 0.6, 0.6)),
+        }),
         horizontal_space(),
-        text(format!("Speed: {:.1} MB/s", dl.speed_mb_s)).size(12),
+        text(format!("{:.1} MB/s", dl.speed_mb_s)).size(11),
     ]
     .width(Length::Fill);
 
-    let modal_box = container(
+    let current_file_text = text(format!("> {}", dl.current_file))
+        .size(10)
+        .style(|_theme| text::Style {
+            color: Some(Color::from_rgb(0.7, 0.7, 0.7)),
+        });
+
+    let mb_row = text(format!("{:.1} / {:.1} MB", downloaded_mb, total_mb))
+        .size(10)
+        .style(|_theme| text::Style {
+            color: Some(Color::from_rgb(0.5, 0.5, 0.5)),
+        });
+
+    container(
         column![
             header,
-            text(&dl.stage_name).size(12).style(|_theme| text::Style {
-                color: Some(Color::from_rgb(0.6, 0.6, 0.6)),
-            }),
+            current_file_text,
             bar,
-            metrics,
+            details,
+            mb_row,
         ]
-        .spacing(12)
-        .width(Length::Fixed(440.0)),
+        .spacing(6)
+        .width(Length::Fixed(280.0)),
     )
-    .padding(20)
+    .padding([10, 14])
     .style(|_theme| container::Style {
         background: Some(Color::BLACK.into()),
         text_color: Some(Color::WHITE),
         border: Border {
             color: Color::WHITE,
             width: 1.0,
-            radius: 4.0.into(),
+            radius: 3.0.into(),
         },
         shadow: Shadow::default(),
         ..Default::default()
-    });
+    })
+    .into()
+}
 
-    container(modal_box)
+// Startup loading splash card displayed immediately upon application launch
+pub fn view_startup_splash<'a>() -> Element<'a, Message> {
+    let content = column![
+        image("assets/logonobackgroud.png").width(68).height(68),
+        text("MCShell").size(20),
+        text("Launcher is starting, please wait...").size(12).style(|_theme| text::Style {
+            color: Some(Color::from_rgb(0.65, 0.65, 0.65)),
+        }),
+    ]
+    .spacing(12)
+    .align_x(Alignment::Center);
+
+    let splash_box = container(content)
+        .padding(28)
+        .style(|_theme| container::Style {
+            background: Some(Color::BLACK.into()),
+            text_color: Some(Color::WHITE),
+            border: Border {
+                color: Color::WHITE,
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            shadow: Shadow::default(),
+            ..Default::default()
+        });
+
+    container(splash_box)
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .style(|_theme| container::Style {
-            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.75).into()),
+            background: Some(Color::BLACK.into()),
             ..Default::default()
         })
         .into()
-}
-
-// Compact floating badge when download modal is minimized
-pub fn view_download_minimized_badge<'a>(dl: &'a ActiveDownload) -> Element<'a, Message> {
-    container(
-        row![
-            text(format!("Downloading {} [{}]: {:.0}%", dl.version_id, dl.loader, dl.progress_pct * 100.0)).size(12),
-            button(text("Open").size(11))
-                .style(outline_button_style(false))
-                .padding([2, 8])
-                .on_press(Message::ToggleDownloadMinimize),
-        ]
-        .spacing(12)
-        .align_y(Alignment::Center),
-    )
-    .padding([6, 12])
-    .style(|_theme| container::Style {
-        background: Some(Color::BLACK.into()),
-        border: Border {
-            color: Color::WHITE,
-            width: 1.0,
-            radius: 2.0.into(),
-        },
-        ..Default::default()
-    })
-    .into()
 }
