@@ -4,8 +4,9 @@ use iced::widget::{
 };
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Theme};
 use crate::system::SystemContext;
-use crate::versions::{estimate_version_meta, LoaderType, MojangVersionEntry};
+use crate::versions::{smart_estimate_meta, LoaderType, MojangVersionEntry};
 use crate::{ActiveDownload, Message};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -345,6 +346,7 @@ pub fn view_versions<'a>(
     releases_only: bool,
     display_limit: usize,
     active_download_id: Option<&'a str>,
+    meta_cache: &'a HashMap<String, (String, String)>,
 ) -> Element<'a, Message> {
     // Search input
     let search_bar = input_frame(
@@ -386,7 +388,10 @@ pub fn view_versions<'a>(
         }
         displayed_count += 1;
         let is_selecting = active_download_id == Some(&ver.id);
-        let (est_size, req_java) = estimate_version_meta(&ver.id);
+        let (size_text, java_text) = meta_cache
+            .get(&ver.id)
+            .cloned()
+            .unwrap_or_else(|| smart_estimate_meta(&ver.id));
 
         let info_part = row![
             text(&ver.id).size(14).width(Length::Fixed(120.0)),
@@ -400,10 +405,10 @@ pub fn view_versions<'a>(
                     },
                     ..Default::default()
                 }),
-            text(est_size).size(11).style(|_theme| text::Style {
+            text(size_text).size(11).style(|_theme| text::Style {
                 color: Some(Color::from_rgb(0.6, 0.6, 0.6)),
             }),
-            text(req_java).size(11).style(|_theme| text::Style {
+            text(java_text).size(11).style(|_theme| text::Style {
                 color: Some(Color::from_rgb(0.7, 0.7, 0.7)),
             }),
         ]

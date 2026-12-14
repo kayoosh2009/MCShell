@@ -12,6 +12,7 @@ use system::SystemContext;
 use ui::Tab;
 use versions::{LoaderType, MojangVersionEntry, VersionManifest};
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 pub fn main() -> iced::Result {
@@ -51,6 +52,7 @@ pub enum Message {
     LoadMoreVersions,
     ToggleDownloadMinimize,
     DownloadTick,
+    VersionMetaLoaded(Result<(String, String, String), String>),
 }
 
 pub struct MCShell {
@@ -68,6 +70,7 @@ pub struct MCShell {
     display_limit: usize,
     active_download_id: Option<String>,
     download: Option<ActiveDownload>,
+    version_meta_cache: HashMap<String, (String, String)>,
 }
 
 impl Default for MCShell {
@@ -104,6 +107,7 @@ impl Default for MCShell {
             display_limit: 30,
             active_download_id: None,
             download: None,
+            version_meta_cache: HashMap::new(),
         }
     }
 }
@@ -169,8 +173,27 @@ impl MCShell {
             }
             Message::ManifestLoaded(Ok(manifest)) => {
                 self.all_remote_versions = manifest.versions;
+
+                // Pre-fetch actual size and Java version for the first batch
+                let tasks: Vec<Task<Message>> = self
+                    .all_remote_versions
+                    .iter()
+                    .take(self.display_limit)
+                    .map(|v| {
+                        Task::perform(
+                            versions::fetch_version_meta(v.id.clone(), v.url.clone()),
+                            Message::VersionMetaLoaded,
+                        )
+                    })
+                    .collect();
+
+                Task::batch(tasks)
+            }
+            Message::VersionMetaLoaded(Ok((id, size, java))) => {
+                self.version_meta_cache.insert(id, (size, java));
                 Task::none()
             }
+            Message::VersionMetaLoaded(Err(_)) => Task::none(),
             Message::ManifestLoaded(Err(err)) => {
                 self.status_text = format!("Manifest error: {err}");
                 Task::none()
